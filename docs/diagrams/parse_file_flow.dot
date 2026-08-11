@@ -1,0 +1,21 @@
+digraph parse_file_flow {
+    rankdir=TB;
+    graph [fontname="AppleGothic", fontsize=14, pad=0.4, label="parse_file 실행 흐름", labelloc=t];
+    node [fontname="AppleGothic", fontsize=11];
+    edge [fontname="AppleGothic", fontsize=10];
+
+    start [shape=oval, style=filled, fillcolor="#C6F6D5", label="시작\nparse_file(file_path)"];
+    to_path [shape=box, style="rounded,filled", fillcolor="#E8F4FC", label="Path(file_path)\n경로 객체로 변환"];
+    open_try [shape=diamond, style=filled, fillcolor="#FEFCBF", label="파일 열기\n성공?"];
+    not_found [shape=box, style="rounded,filled", fillcolor="#FED7D7", label="logger.error\n+ FileNotFoundError 재발생"];
+    open_ok [shape=box, style="rounded,filled", fillcolor="#E8F4FC", label="with path.open(...)\n파일 핸들 f"];
+    call_lines [shape=box, style="rounded,filled", fillcolor="#BEE3F8", label="return parse_lines(f)"];
+    end_ok [shape=oval, style=filled, fillcolor="#C6F6D5", label="List[LogEntry] 반환"];
+    end_err [shape=oval, style=filled, fillcolor="#FED7D7", label="예외로 종료"];
+
+    start -> to_path -> open_try;
+    open_try -> not_found [label="없음"];
+    open_try -> open_ok [label="있음"];
+    open_ok -> call_lines -> end_ok;
+    not_found -> end_err;
+}

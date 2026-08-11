@@ -1,0 +1,29 @@
+digraph module_structure {
+    rankdir=TB;
+    graph [fontname="AppleGothic", fontsize=14, pad=0.3];
+    node [fontname="AppleGothic", shape=box, style="rounded,filled", fillcolor="#E8F4FC", color="#2B6CB0", fontsize=12];
+    edge [fontname="AppleGothic", fontsize=10, color="#4A5568"];
+
+    imports [label="import / from\n(re, Path, typing, logging)", fillcolor="#EDF2F7"];
+    const [label="DEFAULT_LOG_PATTERN\n(기본 정규식 상수)", fillcolor="#FEFCBF"];
+    entry [label="LogEntry (TypedDict)\nip, time, method, path, status", fillcolor="#C6F6D5"];
+    parser [label="LogParser (class)", fillcolor="#BEE3F8", penwidth=2];
+
+    init [label="__init__\n패턴 컴파일 → self._pattern"];
+    parse_line [label="parse_line(line)\n한 줄 → LogEntry"];
+    parse_lines [label="parse_lines(lines)\n여러 줄 → List[LogEntry]"];
+    parse_file [label="parse_file(path)\n파일 열기 → parse_lines"];
+
+    imports -> const;
+    imports -> entry;
+    imports -> parser;
+    const -> parser [style=dashed, label="기본값"];
+    entry -> parser [style=dashed, label="반환 타입"];
+    parser -> init;
+    parser -> parse_line;
+    parser -> parse_lines;
+    parser -> parse_file;
+
+    parse_file -> parse_lines [label="호출"];
+    parse_lines -> parse_line [label="줄마다 호출"];
+}

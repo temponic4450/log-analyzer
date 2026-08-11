@@ -1,0 +1,32 @@
+digraph parse_line_flow {
+    rankdir=TB;
+    graph [fontname="AppleGothic", fontsize=14, pad=0.4, label="parse_line / parse_lines 실행 흐름", labelloc=t];
+    node [fontname="AppleGothic", fontsize=11];
+    edge [fontname="AppleGothic", fontsize=10];
+
+    start [shape=oval, style=filled, fillcolor="#C6F6D5", label="parse_lines(lines)"];
+    loop [shape=box, style="rounded,filled", fillcolor="#E8F4FC", label="for line_num, line\nin enumerate(lines, 1)"];
+    blank [shape=diamond, style=filled, fillcolor="#FEFCBF", label="빈 줄?"];
+    skip_blank [shape=box, style="rounded,filled", fillcolor="#EDF2F7", label="continue\n(스킵)"];
+    try_parse [shape=box, style="rounded,filled", fillcolor="#BEE3F8", label="parse_line(line)"];
+    search [shape=box, style="rounded,filled", fillcolor="#E8F4FC", label="self._pattern.search(line)"];
+    matched [shape=diamond, style=filled, fillcolor="#FEFCBF", label="매칭 성공?"];
+    raise_err [shape=box, style="rounded,filled", fillcolor="#FED7D7", label="ValueError 발생"];
+    catch [shape=box, style="rounded,filled", fillcolor="#FED7D7", label="logger.warning\n줄 스킵"];
+    groupdict [shape=box, style="rounded,filled", fillcolor="#E8F4FC", label="groupdict()\n+ status를 int 변환"];
+    append [shape=box, style="rounded,filled", fillcolor="#C6F6D5", label="parsed.append(LogEntry)"];
+    more [shape=diamond, style=filled, fillcolor="#FEFCBF", label="다음 줄 있음?"];
+    done [shape=oval, style=filled, fillcolor="#C6F6D5", label="return parsed"];
+
+    start -> loop -> blank;
+    blank -> skip_blank [label="예"];
+    blank -> try_parse [label="아니오"];
+    skip_blank -> more;
+    try_parse -> search -> matched;
+    matched -> raise_err [label="아니오"];
+    matched -> groupdict [label="예"];
+    raise_err -> catch -> more;
+    groupdict -> append -> more;
+    more -> loop [label="예"];
+    more -> done [label="아니오"];
+}
