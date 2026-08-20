@@ -1,0 +1,22 @@
+digraph logs_query_flow {
+    rankdir=TB;
+    graph [fontname="AppleGothic", fontsize=13, pad=0.3, nodesep=0.22, ranksep=0.32, label="GET /logs 실행 흐름", labelloc=t];
+    node [fontname="AppleGothic", fontsize=11];
+    edge [fontname="AppleGothic", fontsize=10];
+
+    start [shape=oval, style=filled, fillcolor="#C6F6D5", label="GET /logs"];
+    parse [shape=box, style="rounded,filled", fillcolor="#E8F4FC", label="쿼리 문자열 읽기\n?status_code=..."];
+    convert [shape=box, style="rounded,filled", fillcolor="#BEE3F8", label="Optional[int] 변환\n없으면 None, 있으면 int"];
+    has [shape=diamond, style=filled, fillcolor="#FEFCBF", label="status_code\n값이 있나?"];
+    filter [shape=box, style="rounded,filled", fillcolor="#E8F4FC", label="fake_logs에서\nstatus == status_code 필터"];
+    all [shape=box, style="rounded,filled", fillcolor="#EDF2F7", label="필터 없이\nfake_logs 전체"];
+    ret_f [shape=box, style="rounded,filled", fillcolor="#C6F6D5", label="{\"total\": n, \"logs\": 필터 결과}"];
+    ret_a [shape=box, style="rounded,filled", fillcolor="#C6F6D5", label="{\"total\": 3, \"logs\": 전체}"];
+    end [shape=oval, style=filled, fillcolor="#C6F6D5", label="JSON 응답"];
+
+    start -> parse -> convert -> has;
+    has -> filter [label="예 (200, 500 ...)"];
+    has -> all [label="아니오 (None)"];
+    filter -> ret_f -> end;
+    all -> ret_a -> end;
+}

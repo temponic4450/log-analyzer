@@ -1,0 +1,22 @@
+digraph fastapi_stack {
+    rankdir=TB;
+    graph [fontname="AppleGothic", fontsize=13, pad=0.25, nodesep=0.25, ranksep=0.35];
+    node [fontname="AppleGothic", fontsize=11, shape=box, style="rounded,filled", color="#2B6CB0"];
+    edge [fontname="AppleGothic", fontsize=10, color="#4A5568"];
+
+    client [label="클라이언트\n브라우저 / curl / Swagger UI", fillcolor="#EDF2F7"];
+    uvicorn [label="uvicorn (ASGI 서버)\napi.main:app 을 실행", fillcolor="#FEFCBF"];
+    app [label="FastAPI app\n라우트 등록 + 요청 분배", fillcolor="#BEE3F8", penwidth=2];
+    route [label="경로 매칭\nGET /  또는  GET /logs", fillcolor="#E8F4FC"];
+    typing [label="타입 변환 / 검증\nOptional[int] → int 또는 None", fillcolor="#C6F6D5"];
+    handler [label="핸들러 함수\nread_root / get_logs", fillcolor="#E8F4FC"];
+    json [label="JSON 응답\n{\"total\": ..., \"logs\": ...}", fillcolor="#C6F6D5"];
+
+    client -> uvicorn [label="HTTP 요청"];
+    uvicorn -> app;
+    app -> route;
+    route -> typing;
+    typing -> handler;
+    handler -> json;
+    json -> client [label="HTTP 응답", constraint=false];
+}
