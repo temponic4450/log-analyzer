@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+    web-api:
+        build:
+            context: ..                     # build 기준점을 루트 폴더로 설정
+            dockerfile: docker/Dockerfile
+        container_name : ai_log_analyzer_api
+        ports:
+            - "8000:8000"
+        environment:
+            - DB_PATH=/app/src/logs.db
+        volumes:
+            # 호스트 코드를 그대로 써서, 이미지에 박힌 예전 api/ 때문에 테스트가 깨지지 않게 함
+            - ../api:/app/api
+            - ../src:/app/src
+        restart: always
+    

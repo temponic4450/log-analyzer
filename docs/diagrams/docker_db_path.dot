@@ -1,0 +1,20 @@
+digraph docker_db_path {
+    rankdir=TB;
+    graph [fontname="AppleGothic", fontsize=12, pad=0.25, nodesep=0.22, ranksep=0.3];
+    node [fontname="AppleGothic", fontsize=10];
+    edge [fontname="AppleGothic", fontsize=9];
+
+    start [shape=oval, style=filled, fillcolor="#FED7D7", label="pytest in Docker\nunable to open database file"];
+    q1 [shape=diamond, style=filled, fillcolor="#FEFCBF", label="이미지 안 api 코드가\n호스트와 같은가?"];
+    stale [shape=box, style="rounded,filled", fillcolor="#FED7D7", label="아니오: 예전 상대경로\n../../src/logs.db"];
+    cwd [shape=box, style="rounded,filled", fillcolor="#E8F4FC", label="WORKDIR=/app 에서 해석\n→ /src/logs.db"];
+    miss [shape=box, style="rounded,filled", fillcolor="#FED7D7", label="부모 /src 없음\nOperationalError"];
+    fix1 [shape=box, style="rounded,filled", fillcolor="#C6F6D5", label="ENV DB_PATH=/app/src/logs.db"];
+    fix2 [shape=box, style="rounded,filled", fillcolor="#C6F6D5", label="volume: api + src 마운트"];
+    ok [shape=oval, style=filled, fillcolor="#C6F6D5", label="pytest 5 passed"];
+
+    start -> q1;
+    q1 -> stale [label="다름 (이미지 stale)"];
+    stale -> cwd -> miss;
+    miss -> fix1 -> fix2 -> ok;
+}
