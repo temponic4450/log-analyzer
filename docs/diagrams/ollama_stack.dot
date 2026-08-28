@@ -1,0 +1,17 @@
+digraph ollama_stack {
+    rankdir=TB;
+    graph [fontname="AppleGothic", fontsize=12, pad=0.25, nodesep=0.22, ranksep=0.32];
+    node [fontname="AppleGothic", fontsize=10, shape=box, style="rounded,filled", color="#2B6CB0"];
+    edge [fontname="AppleGothic", fontsize=9, color="#4A5568"];
+
+    cli [label="터미널\nollama run gemma2:2b", fillcolor="#EDF2F7"];
+    api [label="FastAPI (이 프로젝트)\nhttpx → :11434", fillcolor="#BEE3F8", penwidth=2];
+    srv [label="Ollama 서버\nhttp://127.0.0.1:11434", fillcolor="#FEFCBF"];
+    model [label="gemma2:2b (GGUF Q4_0)\n~/.ollama/models  ·  1.6GB", fillcolor="#C6F6D5"];
+    gpu [label="M1 Pro GPU (통합 메모리)\n지금 프로세스: 100% GPU", fillcolor="#E8F4FC"];
+
+    cli -> srv [label="대화형 채팅"];
+    api -> srv [label="POST /api/chat"];
+    srv -> model [label="로드"];
+    model -> gpu [label="추론"];
+}

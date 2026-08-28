@@ -1,0 +1,18 @@
+digraph ollama_log_flow {
+    rankdir=TB;
+    graph [fontname="AppleGothic", fontsize=12, pad=0.25, nodesep=0.2, ranksep=0.28, label="이 프로젝트에서 Ollama를 쓰는 흐름", labelloc=t];
+    node [fontname="AppleGothic", fontsize=10];
+    edge [fontname="AppleGothic", fontsize=9];
+
+    req [shape=oval, style=filled, fillcolor="#C6F6D5", label="클라이언트\nGET /api/v1/logs/summary"];
+    db [shape=box, style="rounded,filled", fillcolor="#E8F4FC", label="SQLite logs.db\nstats + 샘플 로그"];
+    prompt [shape=box, style="rounded,filled", fillcolor="#FEFCBF", label="프롬프트 조립\nsystem + 통계 JSON"];
+    ollama [shape=box, style="rounded,filled", fillcolor="#BEE3F8", label="POST localhost:11434/api/chat\nmodel=gemma2:2b  stream=false"];
+    parse [shape=diamond, style=filled, fillcolor="#FEFCBF", label="format=json\n파싱 성공?"];
+    ok [shape=box, style="rounded,filled", fillcolor="#C6F6D5", label="FastAPI가 JSON 응답"];
+    raw [shape=box, style="rounded,filled", fillcolor="#EDF2F7", label="원문 텍스트로 반환\n(2B는 JSON이 깨질 수 있음)"];
+
+    req -> db -> prompt -> ollama -> parse;
+    parse -> ok [label="예"];
+    parse -> raw [label="아니오"];
+}
