@@ -1,0 +1,16 @@
+digraph kafka_access_flow {
+    rankdir=TB;
+    graph [fontname="AppleGothic", fontsize=12, pad=0.3, nodesep=0.25, ranksep=0.32, label="9주: 파일 읽기 앞에 topic 하나", labelloc=t];
+    node [fontname="AppleGothic", fontsize=11, shape=box, style="rounded,filled"];
+    edge [fontname="AppleGothic", fontsize=10];
+
+    file [fillcolor="#E8F4FC", label="test_access.log"];
+    producer [fillcolor="#FEFCBF", label="producer\n한 줄씩 넣기"];
+    topic [fillcolor="#BEE3F8", label="topic access-logs\npartition 1"];
+    consumer [fillcolor="#FEFCBF", label="consumer\n오프셋까지 꺼내기"];
+    etl [fillcolor="#C6F6D5", label="LogParser + ETL\n기존 코드"];
+    db [shape=cylinder, fillcolor="#E8F4FC", label="SQLite logs.db"];
+    api [fillcolor="#C6F6D5", label="FastAPI\n/logs /stats /summary /errors"];
+
+    file -> producer -> topic -> consumer -> etl -> db -> api;
+}

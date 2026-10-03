@@ -9,10 +9,30 @@ services:
         ports:
             - "8000:8000"
         environment:
-            - DB_PATH=/app/src/logs.db
+            # 2026-10-03 17:38:47 +0900
+            # SQLite는 etl/logs.db. 호스트 폴더도 etl/ 을 마운트한다.
+            - DB_PATH=/app/etl/logs.db
+            # 2026-10-03 16:55:30 +0900
+            # 컨테이너 안의 127.0.0.1 은 컨테이너 자신이라 호스트 Ollama에 닿지 않는다.
+            # Ollama는 이 PC의 11434에서 떠 있으므로 host.docker.internal 로 나간다.
+            - OLLAMA_HOST=http://host.docker.internal:11434
+            # 2026-10-03 17:02:40 +0900
+            # Linux 개발 서버 10.0.200.100 에 이 파일을 올릴 때의 예시. 지금 Mac 값은 위 줄을 유지한다.
+            # API 접속은 http://10.0.200.100:8000 이다.
+            #   ports "8000:8000" 은 서버의 0.0.0.0:8000 으로 연다.
+            #   0.0.0.0 은 모든 인터페이스에서 듣겠다는 뜻이고, 브라우저에 치는 주소가 아니다.
+            # Ollama가 10.0.200.100:11434 에서도 들으면 위 OLLAMA_HOST 를 다음으로 바꾼다.
+            #   - OLLAMA_HOST=http://10.0.200.100:11434
+            # Ollama가 127.0.0.1:11434 만 들으면 사설 IP로는 컨테이너가 닿지 않는다.
+            #   그때는 Ollama를 0.0.0.0 으로 듣게 하고, 아래 extra_hosts 주석을 푼다.
+            #   OLLAMA_HOST 는 http://host.docker.internal:11434 로 둔다.
+            #   host-gateway 는 docker0(보통 172.17.0.1)이지 10.0.200.100 이 아니다.
+            # Mac Docker Desktop 은 host.docker.internal 을 기본으로 넣어 주므로 extra_hosts 가 필요 없다.
+        # extra_hosts:
+        #     - "host.docker.internal:host-gateway"
         volumes:
             # 호스트 코드를 그대로 써서, 이미지에 박힌 예전 api/ 때문에 테스트가 깨지지 않게 함
             - ../api:/app/api
-            - ../src:/app/src
+            - ../etl:/app/etl
         restart: always
     
