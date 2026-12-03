@@ -1,4 +1,6 @@
-FROM python:3.11-slim
+# 2026-12-03 23:15:16 +0900
+# 로컬 .venv(uv, Python 3.14)와 같은 버전으로 맞춘다.
+FROM python:3.14-slim
 
 WORKDIR /app
 
