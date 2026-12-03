@@ -13,14 +13,14 @@ Apache Common Log를 파싱해 SQLite에 적재하고(ETL), FastAPI로 조회·�
 
 ## 개발 환경
 
-- Python 3.11 (Dockerfile의 `python:3.11-slim`과 맞춤), `.venv`는 uv로 만든다.
+- Python 3.14 (Dockerfile의 `python:3.14-slim`과 맞춤), `.venv`는 uv로 만든다.
 
 ```bash
-uv venv --python 3.11 .venv
-uv pip install --python .venv/bin/python -r api/requirements.txt pandas
+uv venv --python 3.14 .venv
+uv pip install --python .venv/bin/python -r api/requirements.txt pandas confluent-kafka
 ```
 
-- `pandas`는 ETL에만 필요해서 `api/requirements.txt`(Docker 이미지용)에는 없다.
+- `pandas`, `confluent-kafka`는 ETL(producer/consumer 포함)에만 필요해서 `api/requirements.txt`(Docker 이미지용)에는 없다.
 
 ## 실행
 
