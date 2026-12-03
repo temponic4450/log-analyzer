@@ -25,8 +25,8 @@
 access.log → Kafka(Compose) → ETL → SQLite
                                      ├─ 학습(IsolationForest) → MLflow 레지스트리
                                      └─ FastAPI ─ /logs /stats /summary(Ollama) /anomaly(모델)
-배포 경로 ① 로컬 K8s : kind + Terraform + Helm(Prometheus)
-배포 경로 ② 온프레미스 : Ansible → Linux 서버 → docker compose
+배포 경로 1 로컬 K8s : kind + Terraform + Helm(Prometheus)
+배포 경로 2 온프레미스 : Ansible → Linux 서버 → docker compose
 ```
 
 ## 지금 위치
