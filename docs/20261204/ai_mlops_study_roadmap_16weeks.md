@@ -55,6 +55,40 @@ access.log → Kafka → ETL → SQLite
 
 출처: docs.ansible.com ansible-core support matrix, kubernetes.dev KEP-5573, kubernetes.io/releases/patch-releases, Oracle Linux 8 문서(cgroups v2, Python), github.com/dmacvicar/terraform-provider-libvirt releases
 
+## 실습 환경 기준 (맥북 / 서버 A)
+
+| 장비 | 사양 | 맡는 일 |
+|------|------|---------|
+| 맥북 (제어 노드) | Apple M1 Pro (arm64), 8코어, 16GB, macOS 27.0.1, 디스크 여유 213GB, Homebrew 7.0.19 | 코드 작성, Ansible·Terraform·kubectl 실행, Docker Desktop으로 Compose 개발 |
+| 서버 A (KVM 호스트) | Oracle Linux 8.9, x86_64 (CPU·메모리는 11주 첫날 확인) | Compose 스택(Kafka·MLflow), libvirt로 Rocky 9 VM 3대 |
+| Rocky 9 VM × 3 | x86_64, cp 2 vCPU/4GB, worker 2 vCPU/3GB × 2 | kubeadm 클러스터 (K8s 1.37) |
+
+### K8s 1.37을 이 환경에 맞추면
+
+- 클러스터는 서버 A 위 Rocky 9 VM에서 돈다. OL8.9의 cgroup v1은 서버 A의 Docker·libvirt에만 해당하고 K8s와는 상관없다. 서버 A에서 cgroup v2로 바꿀 필요도 없다.
+- Rocky 9 패키지 저장소는 마이너 버전별이다: `https://pkgs.k8s.io/core:/stable:/v1.37/rpm/`. kubelet·kubeadm·kubectl은 `dnf versionlock` 이나 `exclude`로 묶어서 `dnf update`가 버전을 올리지 않게 한다.
+- 맥북 kubectl: `brew install kubernetes-cli`. kubectl은 API 서버와 마이너 버전 ±1까지 지원하므로 1.36–1.38이면 된다. brew가 1.39 이상으로 올리면 `kubectl version`으로 확인한다.
+- 맥북은 arm64, VM은 x86_64다. 맥북에서 그냥 `docker build` 한 이미지는 arm64라서 VM의 파드가 `exec format error`로 죽는다. 클러스터용 이미지는 `docker buildx build --platform linux/amd64` 로 만들거나, GitHub Actions(amd64)에서 빌드해 GHCR에 push한다.
+- Rocky 9 GenericCloud 이미지도 x86_64판을 받는다 (aarch64 아님).
+
+### libvirt provider 0.9.9를 이 환경에 맞추면
+
+- Terraform은 맥북에서 돈다. hashicorp 공식 tap으로 설치: `brew tap hashicorp/tap && brew install hashicorp/tap/terraform`.
+- provider 0.9.9는 `darwin_arm64` 빌드가 있어서 M1에서 바로 받아진다. 맥북에 libvirt를 설치할 필요는 없다. provider가 libvirt API로 서버 A의 libvirtd와 직접 통신한다.
+- 연결은 `qemu+ssh://ian@서버A/system?keyfile=/Users/LeeChangHwan/.ssh/id_ed25519&knownhosts=/Users/LeeChangHwan/.ssh/known_hosts`. 이 Go 구현은 `~/.ssh/config` 를 읽지 않으므로 키와 known_hosts를 URI에 적는다. 먼저 `ssh-keyscan 서버A >> ~/.ssh/known_hosts`. `~/.ssh/config` 를 써야 하면 `qemu+sshcmd://` (시스템 ssh 사용, 서버 A에 `nc` 필요).
+- ssh 계정은 서버 A의 `libvirt` 그룹에 넣어야 `qemu:///system` 에 붙는다 (11주 `kvm_host` 역할).
+- 0.9.x는 CPU 모드를 기본으로 정하지 않는다. `cpu = { mode = "host-passthrough" }` 를 꼭 넣는다. Rocky 9는 x86-64-v2 CPU 기능을 요구해서, 기본 CPU 모델로 뜨면 부팅 중에 멈출 수 있다.
+- 메모리는 `memory_unit = "MiB"` 를 같이 적는다 (안 적으면 KiB).
+
+### OL8.9 서버 A에서 정할 것
+
+- 커널 확인: `uname -r` 가 `el8uek` 이면 UEK, 아니면 RHCK.
+- KVM 스택은 기본 `virt` 모듈을 쓴다: `sudo dnf module install virt` 다음 `sudo dnf install virt-install virt-viewer`. UEK·RHCK 둘 다 지원한다. Oracle 스택(`virt:kvm_utils3`, `ol8_kvm_appstream`)은 UEK R6/R7에서만 되고 더 새 버전이지만, 이 실습에는 필요 없다. 두 스택을 섞지 않는다.
+- `dnf update` 를 하면 OL8의 latest 저장소를 따라 8.10이 된다. 실습 전에 업데이트할지 8.9에 머물지 한 번 정하고, Ansible 역할에 같은 방침을 넣는다.
+- Docker Engine은 OL8을 공식 지원 목록에 두지 않는다. RHEL용 저장소로 설치하되 OL8 기본 `podman`·`buildah`·`runc` 와 충돌하므로 먼저 지운다. 막히면 Compose 대신 `podman-compose` 로 바꾸는 것도 선택지다.
+- Ollama는 서버 A에서 끈다. VM 3대(10GB)와 Kafka·MLflow가 메모리를 나눠 쓴다. Ollama는 맥북(M1 Pro)에서 돌리고, 필요하면 `OLLAMA_HOST` 를 맥북 IP로.
+- 서버 A의 대상 Python은 python3.11 (시스템 3.6은 그대로).
+
 ## 지금 위치
 
 | 주차 | 내용 | 상태 |
@@ -143,11 +177,11 @@ stat -fc %T /sys/fs/cgroup          # tmpfs=v1, cgroup2fs=v2 (서버 A는 v1이�
 
 ### Ansible
 
-1. 맥북: Python 3.14 uv 가상환경에 `ansible-core>=2.22,<2.23`
+1. 맥북: Python 3.14 uv 가상환경에 `ansible-core>=2.22,<2.23` (`uv tool install --python 3.14 'ansible-core>=2.22,<2.23'` 도 가능)
 2. 서버 A: sudo 계정, 맥북 공개키 등록, `dnf install python3.11`
 3. `ansible/inventory.ini`: 서버 A, `ansible_python_interpreter=/usr/bin/python3.11`
 4. ad-hoc: `ansible all -m ping`, `-m setup`
-5. 역할 3개: `docker`(Engine + compose 플러그인), `log_analyzer`(코드 복사, `.env` 템플릿, `docker compose up -d`, 변수 `kafka_advertised_host`), `kvm_host`(qemu-kvm, libvirt, virt-install, libvirtd, libvirt 그룹)
+5. 역할 3개: `docker`(Engine + compose 플러그인), `log_analyzer`(코드 복사, `.env` 템플릿, `docker compose up -d`, 변수 `kafka_advertised_host`), `kvm_host`(`virt` 모듈, virt-install, libvirtd, 사용자 libvirt 그룹)
 6. firewalld: 8000(API), 9092(Kafka), 5000(MLflow)
 7. 두 번째 실행에서 `changed=0` (멱등성)
 
@@ -155,8 +189,8 @@ stat -fc %T /sys/fs/cgroup          # tmpfs=v1, cgroup2fs=v2 (서버 A는 v1이�
 
 ## 12주 — Terraform(libvirt)로 Rocky 9 VM 3대 (신규)
 
-1. 맥북에 Terraform, provider `dmacvicar/libvirt` = 0.9.9, 연결 `qemu+ssh://user@서버A/system`
-2. Rocky 9 GenericCloud qcow2를 base volume으로, VM 3대(cp 1, worker 2)를 backing volume으로
+1. 맥북에 Terraform(hashicorp/tap), provider `dmacvicar/libvirt` = 0.9.9 (darwin_arm64), 연결 `qemu+ssh://` + `keyfile`·`knownhosts` 파라미터
+2. Rocky 9 GenericCloud x86_64 qcow2를 base volume으로, VM 3대(cp 1, worker 2)를 backing volume으로. `cpu = { mode = "host-passthrough" }`
 3. `libvirt_cloudinit_disk`로 사용자·SSH 키·고정 IP 주입
 4. 네트워크 기초 2부: libvirt NAT 네트워크 하나(예: 192.168.100.0/24). NAT vs 브리지, DHCP vs 고정 IP, VM의 외부 경로
 5. 사양(16GB 기준): cp 2 vCPU/4GB, worker 2 vCPU/3GB × 2 = 10GB. 남는 6GB로 서버 A의 Kafka·MLflow. Ollama는 서버 A에서 끔
@@ -167,11 +201,11 @@ stat -fc %T /sys/fs/cgroup          # tmpfs=v1, cgroup2fs=v2 (서버 A는 v1이�
 
 ## 13주 — Ansible로 kubeadm 클러스터 + 앱 배포 (개정)
 
-1. 역할 `k8s_common`: swap off, `overlay`·`br_netfilter`, sysctl, containerd(`SystemdCgroup = true`), kubeadm/kubelet/kubectl 1.37, firewalld 포트
+1. 역할 `k8s_common`: swap off, `overlay`·`br_netfilter`, sysctl, containerd(`SystemdCgroup = true`), kubeadm/kubelet/kubectl 1.37 (pkgs.k8s.io v1.37 저장소, 버전 고정), firewalld 포트
 2. 역할 `k8s_control`: `kubeadm init`, CNI 하나(Calico 또는 Flannel), join 명령 저장
 3. 역할 `k8s_worker`: `kubeadm join`
 4. 맥북에 kubeconfig, `kubectl get nodes`
-5. 이미지 전달: GHCR push 또는 서버 A에 `registry:2`
+5. 이미지 전달: `--platform linux/amd64` 로 빌드해 GHCR push 또는 서버 A에 `registry:2`
 6. 2차 11주 YAML(namespace, configmap, deployment, service) 적용. replicas 1(SQLite). `MLFLOW_TRACKING_URI`, `OLLAMA_HOST`는 서버 A IP
 7. 2차 12주 Terraform 기본 과제: `hashicorp/kubernetes` provider로 같은 리소스 선언
 
