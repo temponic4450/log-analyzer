@@ -60,7 +60,7 @@ access.log → Kafka → ETL → SQLite
 | 장비 | 사양 | 맡는 일 |
 |------|------|---------|
 | 맥북 (제어 노드) | Apple M1 Pro (arm64), 8코어, 16GB, macOS 27.0.1, 디스크 여유 213GB, Homebrew 7.0.19 | 코드 작성, Ansible·Terraform·kubectl 실행, Docker Desktop으로 Compose 개발 |
-| 서버 A (KVM 호스트) | Oracle Linux 8.9, x86_64 (CPU·메모리는 11주 첫날 확인) | Compose 스택(Kafka·MLflow), libvirt로 Rocky 9 VM 3대 |
+| 서버 A (KVM 호스트) | Oracle Linux 8.9, x86_64, 4코어, 16GB, `/home` 약 400GB (ian 기억 기준, 11주 첫날 확인) | Compose 스택(Kafka·MLflow), libvirt로 Rocky 9 VM 3대 |
 | Rocky 9 VM × 3 | x86_64, cp 2 vCPU/4GB, worker 2 vCPU/3GB × 2 | kubeadm 클러스터 (K8s 1.37) |
 
 ### K8s 1.37을 이 환경에 맞추면
@@ -79,6 +79,21 @@ access.log → Kafka → ETL → SQLite
 - ssh 계정은 서버 A의 `libvirt` 그룹에 넣어야 `qemu:///system` 에 붙는다 (11주 `kvm_host` 역할).
 - 0.9.x는 CPU 모드를 기본으로 정하지 않는다. `cpu = { mode = "host-passthrough" }` 를 꼭 넣는다. Rocky 9는 x86-64-v2 CPU 기능을 요구해서, 기본 CPU 모델로 뜨면 부팅 중에 멈출 수 있다.
 - 메모리는 `memory_unit = "MiB"` 를 같이 적는다 (안 적으면 KiB).
+
+### 서버 A 자원 나누기 (4코어 / 16GB / `/home` 400GB)
+
+| 쓰는 곳 | vCPU | 메모리 | 디스크 |
+|---------|------|--------|--------|
+| cp VM | 2 | 4GB | 40GB |
+| worker VM × 2 | 2씩 | 3GB씩 | 40GB씩 |
+| 서버 A 자신 (OS, Kafka, MLflow, libvirtd) | 나머지 | 약 6GB | 나머지 |
+
+- vCPU 합은 6으로 물리 4코어보다 많다(오버커밋). 실습 부하에서는 괜찮다. `kubeadm init` 은 control plane에 CPU 2개 이상을 요구하므로 cp는 2 vCPU 아래로 줄이지 않는다. 느리면 worker를 1 vCPU로 줄인다.
+- 11주 첫날 `nproc`(스레드 수)와 `lscpu`의 `Thread(s) per core`를 보고, 하이퍼스레딩으로 8스레드면 오버커밋 걱정은 더 줄어든다.
+- 디스크: OL 기본 설치는 `/` 가 작고 `/home` 이 크게 잡히는 경우가 많다. libvirt 기본 풀 `/var/lib/libvirt/images` 는 `/` 에 있으니, VM 디스크용 풀을 `/home/libvirt/images` 에 따로 만든다. `df -h / /home` 으로 먼저 확인.
+- SELinux: `/home` 아래 이미지 경로는 라벨을 맞춰야 qemu가 읽는다. `sudo semanage fcontext -a -t virt_image_t "/home/libvirt/images(/.*)?"` 다음 `sudo restorecon -Rv /home/libvirt/images`. 이 두 줄은 11주 `kvm_host` 역할에 넣는다.
+- Terraform에서는 이 경로로 `libvirt_pool`(type dir)을 하나 선언하고 볼륨을 거기에 만든다.
+- Docker 데이터(`/var/lib/docker`)도 `/` 를 채울 수 있다. `/` 가 작으면 `/etc/docker/daemon.json` 의 `data-root` 를 `/home/docker` 로.
 
 ### OL8.9 서버 A에서 정할 것
 
@@ -193,7 +208,7 @@ stat -fc %T /sys/fs/cgroup          # tmpfs=v1, cgroup2fs=v2 (서버 A는 v1이�
 2. Rocky 9 GenericCloud x86_64 qcow2를 base volume으로, VM 3대(cp 1, worker 2)를 backing volume으로. `cpu = { mode = "host-passthrough" }`
 3. `libvirt_cloudinit_disk`로 사용자·SSH 키·고정 IP 주입
 4. 네트워크 기초 2부: libvirt NAT 네트워크 하나(예: 192.168.100.0/24). NAT vs 브리지, DHCP vs 고정 IP, VM의 외부 경로
-5. 사양(16GB 기준): cp 2 vCPU/4GB, worker 2 vCPU/3GB × 2 = 10GB. 남는 6GB로 서버 A의 Kafka·MLflow. Ollama는 서버 A에서 끔
+5. 사양(4코어/16GB 기준): cp 2 vCPU/4GB/40GB, worker 2 vCPU/3GB/40GB × 2 = 메모리 10GB. 남는 6GB로 서버 A의 Kafka·MLflow. 볼륨은 `/home/libvirt/images` 풀에. Ollama는 서버 A에서 끔
 6. `init → plan → apply → destroy` 한 바퀴, `terraform.tfstate`가 무엇을 기억하는지
 7. `output`으로 VM IP를 뽑아 13주 인벤토리로
 
