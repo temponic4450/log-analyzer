@@ -1,6 +1,10 @@
 # 2026-12-03 23:15:16 +0900
 # 로컬 .venv(uv, Python 3.14)와 같은 버전으로 맞춘다.
-FROM python:3.14-slim
+# 2026-12-04 22:36:28 +0900
+# slim(Debian)은 OS 패키지 high CVE가 남아 있어 alpine으로 바꾸고, 빌드 시 OS 패키지를 최신으로 올린다.
+# requirements.txt는 모두 musl 휠이 있어 alpine에서도 컴파일 없이 설치된다.
+FROM python:3.14-alpine
+RUN apk upgrade --no-cache
 
 WORKDIR /app
 
