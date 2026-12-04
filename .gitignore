@@ -28,7 +28,10 @@ venv/
 .env.*
 
 # 편집기 설정 (개인 환경이라 커밋하지 않는다)
-.vscode/
+# 2026-12-04 23:13:39 +0900
+# VS Code 는 프로젝트 설정인 settings.json 만 커밋한다 (인터프리터·pytest·import 경로).
+.vscode/*
+!.vscode/settings.json
 .idea/
 *.swp
 
