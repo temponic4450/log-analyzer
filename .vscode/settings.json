@@ -9,5 +9,6 @@
     "**/__pycache__": true,
     "**/.DS_Store": true
   },
-  "python-envs.defaultEnvManager": "ms-python.python:system"
+  // 2026-12-04 23:25:23 +0900
+  "python-envs.defaultEnvManager": "ms-python.python:venv"
 }
