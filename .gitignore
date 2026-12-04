@@ -1,10 +1,37 @@
-# Python
+# 2026-12-04 23:10:58 +0900
+# 소스와 직접 작성한 문서만 커밋한다. 실행·편집기·OS가 만드는 파일은 모두 뺀다.
+# etl/logs.db 와 tests/fixtures/*.log 는 일부러 커밋하는 파일이라 *.db, *.log 는 넣지 않는다.
+
+# Python 실행 부산물
 __pycache__/
 *.py[cod]
-.pytest_cache/
+*$py.class
+*.egg-info/
+build/
+dist/
 
-# 가상환경
+# 테스트·린트·타입체크 캐시
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# 가상환경 (uv 로 각자 만든다)
 .venv/
+venv/
+
+# 비밀 값
+.env
+.env.*
+
+# 편집기 설정 (개인 환경이라 커밋하지 않는다)
+.vscode/
+.idea/
+*.swp
 
 # macOS
 .DS_Store
+._*
