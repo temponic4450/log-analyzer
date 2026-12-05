@@ -15,7 +15,11 @@ WORKDIR /app
 # 개발용 의존성은 루트 requirements.txt(전체 freeze) 하나로 관리한다. 이미지에는 API 실행에 필요한 것만 넣으려고
 # docker/requirements-api.txt 를 따로 쓴다 (kafka·sklearn·matplotlib 은 alpine(musl) cp314 휠이 없어 빌드가 깨진다).
 COPY docker/requirements-api.txt requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+# 2026-12-05 20:08:10 +0900
+# 설치가 끝나면 pip 자체를 지운다. 실행에는 필요 없고, pip 안에 묶인(vendored) urllib3·msgpack·setuptools 옛 버전이
+# CI Trivy 스캔에서 HIGH 로 잡힌다. 같은 RUN 안에서 지워야 이미지 레이어에도 남지 않는다.
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y pip
 
 # 빌드 컨텍스트(루트) 기준으로 api/와 etl/ 폴더 복사
 COPY api/ ./api
