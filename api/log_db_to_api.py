@@ -287,3 +287,51 @@ def explain_error_logs(
         "samples": samples,
         "explanation": explanation,
     }
+
+
+# 2026-12-05 15:38:00 +0900
+# 10주차 5단계 TODO 뼈대. ian 이 A1~A6 을 채운다. 다 채우면 api/test_anomaly.py 가 통과해야 한다.
+# 분 단위 이상 탐지. MLflow 레지스트리의 log-anomaly@champion 으로 DB 의 마지막 N분을 채점한다.
+# 피처는 학습과 같은 ml/features.py 로 만든다 (training-serving skew 방지). 루트를 sys.path 에 넣어 ml 패키지를 찾는다.
+import sys
+if BASE_DIR not in sys.path:
+    sys.path.append(BASE_DIR)
+from ml.features import FEATURE_COLUMNS, load_features  # noqa: E402
+
+ANOMALY_DB_PATH = os.environ.get("ANOMALY_DB_PATH", os.path.join(BASE_DIR, "ml", "data", "train_logs.db"))
+MLFLOW_TRACKING_URI = os.environ.get("MLFLOW_TRACKING_URI", "http://localhost:5001")
+ANOMALY_MODEL_NAME = "log-anomaly"
+ANOMALY_MODEL_ALIAS = "champion"
+# MLflow 클라이언트는 실패하면 기본 7번까지 지수 백오프로 재시도해서 몇 분씩 멈춘다. 서빙에서는 바로 503 을 내도록 줄인다.
+os.environ.setdefault("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "0")
+os.environ.setdefault("MLFLOW_HTTP_REQUEST_TIMEOUT", "5")
+
+# 한 번 받은 모델을 프로세스 안에 둔다. {"model": ..., "version": "1"}. champion 을 바꾸면 API 를 재시작한다.
+_model_cache: dict = {}
+
+
+class ModelUnavailable(Exception):
+    """MLflow 에 닿지 않거나 champion 이 없어서 모델을 못 받은 경우."""
+
+
+def get_anomaly_model():
+    """(모델, 버전 문자열) 을 돌려준다. 실패하면 ModelUnavailable."""
+    # TODO A1: 캐시에 있으면 그대로 돌려준다.
+    # TODO A2: mlflow 는 무거워서 함수 안에서 import 한다 (다른 API 는 mlflow 없이도 뜬다).
+    #   - MlflowClient(MLFLOW_TRACKING_URI).get_model_version_by_alias(이름, alias) 로 champion 의 버전을 찾고
+    #   - mlflow.set_tracking_uri(...) 후 mlflow.pyfunc.load_model(f"models:/{이름}/{버전}") 으로 받는다
+    #     (alias 로 바로 받지 않고 버전을 먼저 정하면, 응답에 적는 버전과 실제 모델이 어긋나지 않는다)
+    #   - 어떤 예외든 잡아서 raise ModelUnavailable(...) from e
+    #   - 성공하면 _model_cache 에 model, version(문자열) 을 넣고 (model, version) 을 돌려준다
+    raise NotImplementedError("A1/A2")
+
+@app.get("/api/v1/logs/anomaly")
+def detect_anomaly(minutes: int = Query(60, ge=1, le=1440, description="DB 의 마지막 몇 분을 채점할지")):
+    # TODO A3: get_anomaly_model() 이 ModelUnavailable 을 내면 HTTPException(status_code=503, detail=...)
+    # TODO A4: DB 가 없으면 404. 있으면 load_features 로 피처 표를 만들고 .tail(minutes) 로 마지막 N분만 남긴다.
+    #   - "최근" 은 지금 시각이 아니라 DB 안의 마지막 분이다 (로그가 과거 데이터라서)
+    # TODO A5: FEATURE_COLUMNS 순서로 열을 꺼내 .astype(float) 후 predict. -1 이 이상, 1 이 정상.
+    #   - 모델 signature 가 float 이라 int 가 들어가면 MLflow 가 거부한다
+    # TODO A6: 분마다 {"minute", "is_anomaly"(bool), 피처 5개} 를 만들고 아래 형태로 돌려준다.
+    #   {"model": "log-anomaly", "version": version, "minutes": 분 수, "anomaly_count": 이상 분 수, "results": [...]}
+    raise NotImplementedError("A3~A6")

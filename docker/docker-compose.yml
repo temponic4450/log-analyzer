@@ -19,6 +19,9 @@ services:
             # 2026-12-05 14:11:00 +0900
             # 10주차: /anomaly 가 champion 모델을 받아 오는 MLflow 서버. 같은 Compose 네트워크라 서비스 이름으로 붙는다.
             - MLFLOW_TRACKING_URI=http://mlflow:5000
+            # 2026-12-05 15:37:00 +0900
+            # /anomaly 가 채점하는 DB. 아래 ../ml 마운트 안의 합성 데이터다 (etl/logs.db 는 분당 1건뿐이라 못 쓴다).
+            - ANOMALY_DB_PATH=/app/ml/data/train_logs.db
             # 2026-10-03 17:02:40 +0900
             # Linux 개발 서버 10.0.200.100 에 이 파일을 올릴 때의 예시. 지금 Mac 값은 위 줄을 유지한다.
             # API 접속은 http://10.0.200.100:8000 이다.
@@ -37,6 +40,9 @@ services:
             # 호스트 코드를 그대로 써서, 이미지에 박힌 예전 api/ 때문에 테스트가 깨지지 않게 함
             - ../api:/app/api
             - ../etl:/app/etl
+            # 2026-12-05 15:37:00 +0900
+            # features.py 와 ml/data/train_logs.db 를 호스트 것 그대로 쓴다.
+            - ../ml:/app/ml
         restart: always
     
     # 2026-12-03 22:47:39 +0900
