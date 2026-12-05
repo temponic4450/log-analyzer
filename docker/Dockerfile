@@ -8,8 +8,10 @@ RUN apk upgrade --no-cache
 
 WORKDIR /app
 
-# 빌드 컨텍스트(루트) 기준으로 api/ 폴더의 requirements.txt 파일을 복사
-COPY api/requirements.txt . 
+# 2026-12-05 15:29:55 +0900
+# 개발용 의존성은 루트 requirements.txt(전체 freeze) 하나로 관리한다. 이미지에는 API 실행에 필요한 것만 넣으려고
+# docker/requirements-api.txt 를 따로 쓴다 (kafka·sklearn·matplotlib 은 alpine(musl) cp314 휠이 없어 빌드가 깨진다).
+COPY docker/requirements-api.txt requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # 빌드 컨텍스트(루트) 기준으로 api/와 etl/ 폴더 복사

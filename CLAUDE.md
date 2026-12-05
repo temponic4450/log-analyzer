@@ -18,10 +18,11 @@ Apache Common Log를 파싱해 SQLite에 적재하고(ETL), FastAPI로 조회·�
 
 ```bash
 uv venv --python 3.14 .venv
-uv pip install --python .venv/bin/python -r api/requirements.txt pandas confluent-kafka mlflow==3.18.0 scikit-learn
+uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
-- `pandas`, `confluent-kafka`는 ETL(producer/consumer 포함)에만, `mlflow`, `scikit-learn`은 `ml/` 학습에만 필요해서 `api/requirements.txt`(Docker 이미지용)에는 없다.
+- 의존성은 루트 `requirements.txt`(로컬 `.venv` 전체 `pip freeze`) 하나로 관리한다. 패키지를 추가하면 `uv pip freeze --python .venv/bin/python > requirements.txt` 로 다시 만든다.
+- 예외: Docker API 이미지(alpine)는 `docker/requirements-api.txt`(fastapi, uvicorn, httpx, pytest)만 쓴다. kafka·sklearn·matplotlib 은 musl cp314 휠이 없어 alpine 빌드가 깨지기 때문이다.
 
 ## 실행
 

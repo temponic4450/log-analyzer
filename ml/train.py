@@ -55,8 +55,10 @@ def split_by_time(f: pd.DataFrame, test_ratio: float) -> tuple[pd.DataFrame, pd.
     #   - n_train = int(len(f) * (1 - test_ratio)) 하고 f.iloc[:n_train], f.iloc[n_train:]
     #   - 왜 random split(train_test_split) 이 아닌가: 시계열은 "과거로 학습해 미래를 맞히는" 게 실제 상황이다.
     #     섞으면 같은 이상 구간의 앞뒤 분이 학습/평가에 갈라져 들어가 점수가 부풀려진다 (data leakage).
+    n_train = int(len(f) * (1 - test_ratio))
+    return f.iloc[:n_train], f.iloc[n_train:]
     raise NotImplementedError("T1")
-
+    
 
 def evaluate(model: IsolationForest, X: pd.DataFrame, y: pd.Series, kind: pd.Series) -> dict[str, float]:
     """평가 지표 dict 를 돌려준다.
@@ -76,7 +78,17 @@ def evaluate(model: IsolationForest, X: pd.DataFrame, y: pd.Series, kind: pd.Ser
     # TODO T2-c: 이상 종류별 recall. 어떤 종류를 잘 못 잡는지 보여서 피처를 고칠 때 근거가 된다.
     #   - for k in sorted(set(kind) - {"normal"}):  mask = (kind == k).to_numpy()
     #   - 그 종류는 전부 이상이니 recall_<k> = pred[mask].mean()
-    raise NotImplementedError("T2")
+    pred = (model.predict(X) == -1).astype(int)
+    recall = recall_score(y, pred)
+    precision = precision_score(y, pred, zero_division=0)
+    f1 = f1_score(y, pred, zero_division=0)
+    metrics = {"recall": recall, "precision": precision, "f1": f1}
+    for k in sorted(set(kind) - {"normal"}):
+        mask = (kind == k).to_numpy()
+        metrics[f"recall_{k}"] = pred[mask].mean()
+    return metrics
+    raise NotImplementedError("T2")        
+    
 
 
 def make_reference_bins(X: pd.DataFrame, n_bins: int = N_BINS) -> dict:
@@ -92,7 +104,16 @@ def make_reference_bins(X: pd.DataFrame, n_bins: int = N_BINS) -> dict:
     #   - counts, _ = np.histogram(X[c], bins=edges)
     #   - ratios = counts / counts.sum()
     #   - JSON 으로 저장되니 numpy 배열은 .tolist() 로 바꿔 넣는다
+    bins = {}
+    for c in FEATURE_COLUMNS:
+        edges = np.quantile(X[c], np.linspace(0, 1, n_bins + 1))
+        edges = np.unique(edges)
+        counts, _ = np.histogram(X[c], bins=edges)
+        ratios = counts / counts.sum()
+        bins[c] = {"edges": edges.tolist(), "ratios": ratios.tolist()}
+    return bins        
     raise NotImplementedError("T3")
+
 
 
 def log_to_mlflow(model: IsolationForest, params: dict, metrics: dict, bins: dict,
@@ -119,6 +140,22 @@ def log_to_mlflow(model: IsolationForest, params: dict, metrics: dict, bins: dic
     #         skops_trusted_types=SKOPS_TRUSTED_TYPES)
     #   - 새 버전 번호는 info.registered_model_version 에 있다. str(...) 로 돌려준다
     #   - print 로 run.info.run_id 와 버전을 찍어 두면 화면에서 찾기 쉽다
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_experiment(EXPERIMENT_NAME)
+    with mlflow.start_run() as run:
+        mlflow.log_params(params)
+        mlflow.log_metrics(metrics)
+        mlflow.log_dict(bins, "reference_bins.json")
+        signature = infer_signature(X_example, model.predict(X_example))
+        info = mlflow.sklearn.log_model(
+            model, name="model",
+            registered_model_name=MODEL_NAME,
+            signature=signature, input_example=X_example,
+            skops_trusted_types=SKOPS_TRUSTED_TYPES)
+        print(f"MLflow run_id={run.info.run_id}, version={info.registered_model_version}")
+        
+    return str(info.registered_model_version)
+
     raise NotImplementedError("T4/T5")
 
 
@@ -130,6 +167,14 @@ def promote_if_good(version: str, recall: float, min_recall: float) -> bool:
     #   - recall < min_recall 이면 이유를 print 하고 False (모델 버전은 등록돼 있지만 champion 은 예전 버전 그대로)
     #   - 아니면 MlflowClient().set_registered_model_alias(MODEL_NAME, CHAMPION_ALIAS, version) 하고 True
     #   - alias 는 한 버전에만 붙는다. 새 버전에 붙이면 예전 버전에서는 자동으로 떨어진다
+    if recall < min_recall:
+        print(f"recall {recall:.3f} < min_recall {min_recall:.3f}, champion 변경 없음")
+        return False
+    else:
+        client = MlflowClient()
+        client.set_registered_model_alias(MODEL_NAME, CHAMPION_ALIAS, version)
+        print(f"recall {recall:.3f} >= min_recall {min_recall:.3f}, champion 을 v{version} 으로 변경")
+        return True 
     raise NotImplementedError("T6")
 
 
