@@ -47,7 +47,10 @@ def load_logs(db_path: str | Path) -> pd.DataFrame:
     #   - SQL: SELECT time, ip, status, size FROM logs
     #   - with sqlite3.connect(db_path) as conn: 형태로 쓰면 연결을 잊고 안 닫는 일이 없다
     #     (주의: sqlite3 의 with 는 commit/rollback 만 하고 close 는 안 한다. 읽기만 하니 여기선 괜찮다)
-    ...
+    with sqlite3.connect(db_path) as conn:
+        df = pd.read_sql("SELECT time, ip, status, size FROM logs", conn)
+    return df    
+    
 
 
 def add_minute(df: pd.DataFrame) -> pd.DataFrame:
@@ -56,12 +59,15 @@ def add_minute(df: pd.DataFrame) -> pd.DataFrame:
     #   - pd.to_datetime(df["time"], format=APACHE_TIME_FORMAT)
     #   - format 을 주면 빠르고, 형식이 다른 줄이 섞이면 바로 에러가 나서 오히려 안전하다
     #   - "+0900" 이 들어 있어서 결과는 시간대가 붙은(tz-aware) datetime 이 된다. 한국 시각 그대로 유지된다
-    #
+    
     # TODO F3: 초를 버리고 분 문자열로 만든다.
     #   - .dt.floor("min") 으로 초를 버리고 .dt.strftime(MINUTE_FORMAT)
     #     (strftime 만 써도 초가 안 나오지만, floor 를 거치면 "분으로 묶는다" 는 뜻이 코드에 드러난다)
     #   - 원본을 바꾸지 않도록 df.copy() 에 열을 추가하거나 df.assign(minute=...) 을 쓴다
-    ...
+    df = df.copy()
+    df["time"] = pd.to_datetime(df["time"], format=APACHE_TIME_FORMAT)    
+    df["minute"] = df["time"].dt.floor("min").dt.strftime(MINUTE_FORMAT)
+    return df    
 
 
 def build_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -81,7 +87,18 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     #   - unique_ips 는 "nunique", avg_size 는 "mean" (mean 은 NULL 을 알아서 건너뛴다)
     #   - 그 분의 size 가 전부 NULL 이면 avg_size 가 NaN → .fillna(0)
     #   - 마지막에 열 순서를 FEATURE_COLUMNS 로 맞추고 .astype(float), .sort_index()
-    ...
+    added = add_minute(df)
+    added["is_4xx"] = added["status"].between(400, 499)
+    added["is_5xx"] = added["status"].between(500, 599)
+    grouped = added.groupby("minute").agg(
+        req_count=("ip", "size"),
+        ratio_4xx=("is_4xx", "mean"),
+        ratio_5xx=("is_5xx", "mean"),
+        unique_ips=("ip", "nunique"),
+        avg_size=("size", "mean")
+    ).fillna(0)
+    grouped = grouped[FEATURE_COLUMNS].astype(float).sort_index()
+    return grouped
 
 
 def load_features(db_path: str | Path = DEFAULT_DB, with_labels: bool = False) -> pd.DataFrame:
@@ -91,7 +108,12 @@ def load_features(db_path: str | Path = DEFAULT_DB, with_labels: bool = False) -
     #   - labels 는 ml/synth_logs.py 가 만든 합성 DB 에만 있다. etl/logs.db 에는 없으니 with_labels=False 로만 쓴다
     #   - pd.read_sql(..., index_col="minute") 로 읽으면 바로 features.join(labels) 가 된다
     #   - 합성 데이터는 매 분 요청이 있어서 how="left" 로 붙이면 빠지는 라벨이 없다
-    ...
+    features = build_features(load_logs(db_path))
+    if with_labels:
+        with sqlite3.connect(db_path) as conn:
+            labels = pd.read_sql("SELECT minute, is_anomaly, kind FROM labels", conn, index_col="minute")
+        features = features.join(labels, how="left")
+    return features
 
 
 if __name__ == "__main__":
