@@ -16,6 +16,9 @@ services:
             # 컨테이너 안의 127.0.0.1 은 컨테이너 자신이라 호스트 Ollama에 닿지 않는다.
             # Ollama는 이 PC의 11434에서 떠 있으므로 host.docker.internal 로 나간다.
             - OLLAMA_HOST=http://host.docker.internal:11434
+            # 2026-12-05 14:11:00 +0900
+            # 10주차: /anomaly 가 champion 모델을 받아 오는 MLflow 서버. 같은 Compose 네트워크라 서비스 이름으로 붙는다.
+            - MLFLOW_TRACKING_URI=http://mlflow:5000
             # 2026-10-03 17:02:40 +0900
             # Linux 개발 서버 10.0.200.100 에 이 파일을 올릴 때의 예시. 지금 Mac 값은 위 줄을 유지한다.
             # API 접속은 http://10.0.200.100:8000 이다.
@@ -87,3 +90,46 @@ services:
             --create --if-not-exists --topic access-logs
             --partitions 1 --replication-factor 1
         restart: "no"
+
+    # 2026-12-05 14:11:00 +0900
+    # 10주차: MLflow 트래킹 서버 1대. 실행(run) 기록·모델 레지스트리·아티팩트를 한곳에서 맡는다.
+    # 저장 위치는 두 갈래다.
+    #   backend store   실행의 파라미터·지표·태그, 레지스트리(log-anomaly, alias champion). SQLite 파일 하나.
+    #   artifact store  모델 파일, reference_bins.json 같은 파일. /mlflow/artifacts 폴더.
+    # --serve-artifacts(기본값 켜짐)라서 클라이언트는 아티팩트도 이 서버의 HTTP로 올리고 받는다.
+    #   그래서 Mac 에서 학습하는 train.py 는 MLflow 서버 주소 하나만 알면 되고, 컨테이너 안 경로를 몰라도 된다.
+    # 둘 다 이름 있는 볼륨 mlflow-data 에 두므로 compose down 으로는 지워지지 않는다. down -v 를 하면 지워진다.
+    # --allowed-hosts 는 DNS rebinding 방어용 Host 헤더 허용 목록이다.
+    #   기본값은 localhost 와 사설 IP 뿐이라, web-api 컨테이너가 보내는 Host: mlflow:5000 이 막힌다.
+    #   목록을 주면 기본값을 대체하므로 Mac 브라우저(localhost), 컨테이너(mlflow), 서버 A 대역(192.168.*)을 같이 적는다.
+    mlflow:
+        image: ghcr.io/mlflow/mlflow:v3.18.0
+        container_name: ai_log_analyzer_mlflow
+        # 2026-12-05 14:22:02 +0900
+        # macOS 는 AirPlay 수신 기능(ControlCenter)이 5000 을 잡고 있어서 호스트 쪽은 5001 로 연다.
+        # 컨테이너 안은 그대로 5000 이라 web-api 는 계속 mlflow:5000 으로 붙는다.
+        # Mac 의 학습 스크립트와 브라우저는 http://localhost:5001 을 쓴다.
+        ports:
+            - "5001:5000"
+        volumes:
+            - mlflow-data:/mlflow
+        # 2026-12-05 14:22:02 +0900
+        # 호스트 포트를 5001 로 바꿔서 --allowed-hosts 의 localhost·127.0.0.1 항목도 5001 로 맞춘다.
+        command: >
+            mlflow server
+            --host 0.0.0.0 --port 5000
+            --backend-store-uri sqlite:////mlflow/mlflow.db
+            --artifacts-destination /mlflow/artifacts
+            --allowed-hosts localhost,localhost:5001,127.0.0.1:5001,mlflow,mlflow:5000,192.168.*
+        healthcheck:
+            # 이미지에 curl 이 없어서 파이썬으로 /health 를 찌른다.
+            test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+            interval: 10s
+            timeout: 5s
+            retries: 12
+        restart: unless-stopped
+
+# 2026-12-05 14:11:00 +0900
+# 이름 있는 볼륨. 실제 위치는 Docker 가 관리한다 (docker volume inspect docker_mlflow-data).
+volumes:
+    mlflow-data:
