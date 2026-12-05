@@ -215,14 +215,21 @@ main push → cd.yml : 빌드(linux/amd64) → ghcr.io/temponic4450/log-analyzer
 5. 롤백 연습: 일부러 깨진 이미지를 배포해 `--atomic`이 되돌리는지, `helm history`·`helm rollback`
 6. 모델 배포는 코드 배포와 분리: MLflow에서 `champion` alias를 바꾼 뒤 `workflow_dispatch`로 `kubectl rollout restart` 만. "코드 버전 = 이미지 sha, 모델 버전 = MLflow alias"
 
-### 보안: 저장소가 public이다
+### 보안: 저장소를 private로 전환 (결정)
 
-GitHub 문서는 self-hosted runner를 private 저장소에서만 쓰라고 권한다. public 저장소에서는 fork에서 보낸 PR의 워크플로가 서버 A runner에서 돌 수 있다. 14주 시작 전에 고른다.
+GitHub 문서는 self-hosted runner를 private 저장소에서만 쓰라고 권한다. public 저장소에서는 fork에서 보낸 PR의 워크플로가 서버 A runner에서 돌 수 있다.
 
-| 선택지 | 내용 | 추천 |
+| 선택지 | 내용 | 결정 |
 |--------|------|------|
-| A. 저장소를 private로 | runner 그대로. 17주에 공개할 때 runner를 지우고 public으로 | 추천. 가장 단순 |
-| B. public 유지 + 풀 방식 | runner 없이 서버 A의 systemd 타이머가 GHCR 최신 sha를 보고 `helm upgrade` | 보안 걱정 없음. Actions 화면에서 배포가 안 보임 |
+| A. 저장소를 private로 | runner 그대로. 17주에 공개할 때 runner를 지우고 public으로 | 선택 (2026-12-05, ian) |
+| B. public 유지 + 풀 방식 | runner 없이 서버 A의 systemd 타이머가 GHCR 최신 sha를 보고 `helm upgrade` | 보류 |
+
+private로 바꾸면 달라지는 것 (2026-12-05 GitHub 문서 확인):
+
+- GitHub-hosted runner(ci·cd 빌드)는 Free 플랜에서 월 $12 상당까지 무료. Linux 2코어 기준 약 2,000분. 이 프로젝트 규모면 충분하다
+- self-hosted runner(서버 A 배포 잡)는 지금 무료. 2026-03부터 분당 과금하려던 계획은 GitHub가 연기했다. 14주 시작 때 다시 확인
+- GHCR 이미지 저장·전송은 지금 무료. 다만 Actions 아티팩트와 일반 Packages는 합쳐서 500MB라 `upload-artifact`는 보존 기간을 짧게
+- GHCR 패키지 공개 범위는 저장소와 따로다. 클러스터가 이미지를 받으려면 `imagePullSecrets`(읽기 전용 PAT)가 필요하다
 
 하지 말 것: Argo CD·Flux(클러스터 메모리 여유 없음, 이후 과제), 여러 환경(dev/stg/prod), 이미지 서명.
 
@@ -264,7 +271,7 @@ GitHub 문서는 self-hosted runner를 private 저장소에서만 쓰라고 권�
 ## 17주 — 정리
 
 - README: 배포 경로 셋 (Compose / 서버 A + KVM + kubeadm + CI/CD / AWS), 모니터링 화면 캡처
-- 아키텍처 그림, 작업 기록 모음, 저장소 공개 전환(14주 A를 골랐다면 runner 삭제)
+- 아키텍처 그림, 작업 기록 모음, 저장소 public 재전환(서버 A runner 먼저 삭제)
 - 면접용 한 장: 왜 Kafka를 넣었나, Ansible·Terraform 역할을 어떻게 나눴나, 코드와 모델 배포를 왜 나눴나, 드리프트를 누가 어떻게 판단하나, 장애를 어떻게 되돌리나
 
 ---
@@ -275,7 +282,6 @@ GitHub 문서는 self-hosted runner를 private 저장소에서만 쓰라고 권�
 |------|-----------|
 | vmx/svm = 0 또는 메모리 부족 | 12–13주를 AWS EC2 3대로 (16주 내용을 당김, Ansible 11주는 그대로). 16주는 정리 보강 |
 | 일정이 크게 밀림 | 16주 AWS를 3일로, 그다음 13주를 kind로 |
-| 저장소를 public으로 유지 | 14주 배포를 풀 방식(B)으로 |
 
 ## 역할 분담
 

@@ -377,7 +377,9 @@ class RoadmapPDF(FPDF):
                 for i in range(n):
                     cell = clean_inline(r[i]) if i < len(r) else ""
                     style = None
-                    if r is not header and re.search(r"\((신규|보강)\)|실무형으로 보강|^추천", cell):
+                    # 2026-12-05 13:43:56 +0900
+                    # 결정된 선택지("선택 (...)")도 강조한다
+                    if r is not header and re.search(r"\((신규|보강)\)|실무형으로 보강|^추천|^선택 \(", cell):
                         style = FontFace(emphasis="BOLD", color=TEAL)
                     row.cell(cell, style=style)
         self.ln(2.5)
