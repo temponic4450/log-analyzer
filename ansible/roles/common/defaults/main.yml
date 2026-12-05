@@ -1,0 +1,8 @@
+# 2026-12-05 20:39:45 +0900
+# 2026-12-05 21:23:49 +0900
+# common 역할 기본값 (우선순위 가장 낮음. group_vars 가 덮어쓴다)
+#   common_timezone : 서버 시간대
+#   common_packages : 서버 공통 도구 목록
+# 변수 이름은 역할 이름을 접두어로 붙이는 게 관례 (ansible-lint var-naming 규칙)
+common_timezone : Asia/Seoul
+common_packages : [vim, git, chrony, tar, rsync]

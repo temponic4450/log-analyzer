@@ -1,0 +1,20 @@
+// 2026-12-05 21:32:59 +0900
+// 11–13주 연결: Ansible(서버 A 준비) → Terraform(VM 3대) → Ansible(kubeadm 클러스터) → 앱.
+digraph iac_pipeline {
+    rankdir=TB;
+    graph [fontname="NanumGothic", fontsize=12, pad=0.3, nodesep=0.3, ranksep=0.45];
+    node  [fontname="NanumGothic", fontsize=11, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#334155", penwidth=1.2];
+    edge  [fontname="NanumGothic", fontsize=10, color="#475569", penwidth=1.3];
+
+    w11 [label="11주 Ansible\nsite.yml → 서버 A\ncommon · docker · kvm_host\nlog_analyzer · gh_runner", fillcolor="#FEF3C7"];
+    w12 [label="12주 Terraform\nenvs/lab → libvirt\npool · network · VM 3대", fillcolor="#E0E7FF"];
+    inv [label="outputs.tf → local_file\n13주용 인벤토리\n[k8s_control] [k8s_workers]", fillcolor="#F8FAFC", style="rounded,filled,dashed"];
+    w13 [label="13주 Ansible\nk8s_common · k8s_control\nk8s_worker (kubeadm 1.37)", fillcolor="#FEF3C7"];
+    app [label="log-analyzer 앱\nkubectl apply / 14주 Helm", fillcolor="#DCFCE7"];
+    w11 -> w12 [label=" libvirtd 준비됨"];
+    w12 -> inv;
+    inv -> w13 [label=" 인벤토리 넘김"];
+    w13 -> app;
+    {rank=same; w11; w12; inv;}
+    {rank=same; w13; app;}
+}

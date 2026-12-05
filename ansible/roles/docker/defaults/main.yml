@@ -1,0 +1,11 @@
+# 2026-12-05 20:39:45 +0900
+# 2026-12-05 21:23:49 +0900
+# docker 역할 기본값
+#   docker_repo_url  : rhel 저장소 (centos 저장소는 el8 빌드가 26.x 에서 멈춤, rhel 은 29.x. 2026-12-05 확인)
+#   docker_packages  : Engine + CLI + containerd + buildx/compose 플러그인
+#   docker_conflicts : OL8 기본 컨테이너 도구 (설치 전에 제거)
+#   docker_users     : docker 그룹에 넣을 계정
+docker_repo_url : https://download.docker.com/linux/rhel/docker-ce.repo
+docker_packages : [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+docker_conflicts: [podman, buildah, runc, containers-common]
+docker_users    : [ansible]

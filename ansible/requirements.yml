@@ -1,0 +1,7 @@
+# 2026-12-05 20:26:21 +0900
+# 역할에서 쓸 컬렉션. 설치: ansible-galaxy collection install -r requirements.yml
+---
+collections:
+  - name: ansible.posix
+  - name: community.general
+  - name: community.docker

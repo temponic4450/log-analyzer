@@ -1,0 +1,5 @@
+# 2026-12-05 20:26:21 +0900
+# 모든 호스트 공통 변수.
+# TODO(ian): 대상 서버의 시스템 Python 은 3.6 이라 최신 ansible-core 모듈이 돌지 않는다.
+#   어떤 변수로 /usr/bin/python3.11 을 쓰게 하는지 찾아서 한 줄 넣기. (시스템 3.6 은 건드리지 않음)
+ansible_python_interpreter: /usr/bin/python3.11

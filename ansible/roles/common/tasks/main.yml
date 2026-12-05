@@ -1,0 +1,33 @@
+# 2026-12-05 20:39:45 +0900
+# 2026-12-05 21:23:49 +0900
+# 서버 공통 기본 설정: 시간대 -> 공통 패키지 -> chronyd -> firewalld 중지 유지 -> SELinux 포트 조회
+# 원칙: 모듈 우선, shell/command 는 마지막 수단. 모든 태스크에 name, 모듈은 FQCN.
+# 조회성 command 는 changed_when: false 로 changed 보고를 막는다 (두 번째 실행 changed=0 확인)
+
+- name: Set the system timezone
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+
+- name: Install common packages
+  ansible.builtin.dnf:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Enable and start chronyd service
+  ansible.builtin.systemd_service:
+    name: chronyd
+    enabled: true
+    state: started
+
+- name: Keep firewalld stopped (dev server, closed network)
+  ansible.builtin.systemd_service:
+    name: firewalld
+    enabled: false
+    state: stopped
+  
+
+- name: Check SELinux port contexts
+  ansible.builtin.command: semanage port -l
+  register: semanage_output
+  changed_when: false
+  

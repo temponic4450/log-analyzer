@@ -1,0 +1,38 @@
+// 2026-12-05 21:32:59 +0900
+// 한 장 요약: 맥북의 terraform/ 코드가 libvirt provider 로 서버 A 위에 KVM VM 3대를 만드는 구조 (12주차).
+digraph terraform_big_picture {
+    rankdir=TB;
+    graph [fontname="NanumGothic", fontsize=12, pad=0.3, nodesep=0.35, ranksep=0.6];
+    node  [fontname="NanumGothic", fontsize=11, shape=box, style="rounded,filled", color="#334155", penwidth=1.2];
+    edge  [fontname="NanumGothic", fontsize=10, color="#475569", penwidth=1.3];
+
+    subgraph cluster_mac {
+        label="맥북 — terraform CLI 1.17.x";
+        style="rounded,filled"; fillcolor="#FFFBEB"; color="#D97706";
+        code [label="Configuration (.tf, HCL)\nenvs/lab/ : versions · providers\nmain · variables · outputs\nlab.auto.tfvars", fillcolor="#FEF3C7", color="#D97706", penwidth=2];
+        mod  [label="Module\nmodules/libvirt_vm\n(VM 1대 = volume + cloud-init + domain)", fillcolor="#FFFFFF"];
+        prov [label="Provider plugin\ndmacvicar/libvirt 0.9.9\n(.terraform/ 에 내려받음)\n.terraform.lock.hcl 로 고정", fillcolor="#FFFFFF"];
+        st   [label="State\nterraform.tfstate\n(로컬, git 제외 → 16주 pg backend)", fillcolor="#FEE2E2"];
+        mod -> code [label=" for_each 로 호출", dir=back];
+        code -> prov [label=" plan/apply"];
+        prov -> st [label=" 결과 기록", dir=both];
+    }
+
+    subgraph cluster_a {
+        label="서버 A — KVM 호스트 (OL8.9, 11주차 kvm_host 역할로 준비)";
+        style="rounded,filled"; fillcolor="#EEF2FF"; color="#6366F1";
+        libvirtd [label="libvirtd\nqemu+ssh://…:10022/system", fillcolor="#E0E7FF"];
+        pool [label="Pool\n/home/libvirt/images\nbase 이미지 (x86_64 GenericCloud)", fillcolor="#FFFFFF"];
+        net  [label="Network\n192.168.100.0/24 (route 모드)", fillcolor="#FFFFFF"];
+        subgraph cluster_vms {
+            label="VM (domain) — cloud-init: 사용자·SSH 키·고정 IP";
+            style="rounded,filled"; fillcolor="#FFFFFF"; color="#4F46E5";
+            cp [label="k8s-cp\n192.168.100.10", fillcolor="#EDE9FE"];
+            w1 [label="k8s-w1\n.11", fillcolor="#EDE9FE"];
+            w2 [label="k8s-w2\n.12", fillcolor="#EDE9FE"];
+        }
+        libvirtd -> pool; libvirtd -> net; libvirtd -> cp; libvirtd -> w1; libvirtd -> w2;
+    }
+
+    prov -> libvirtd [label=" SSH (keyfile·knownhosts 를\nURI 에 직접)", color="#D97706", penwidth=2];
+}

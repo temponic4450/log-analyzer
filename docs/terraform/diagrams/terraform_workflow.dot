@@ -1,0 +1,26 @@
+// 2026-12-05 21:32:59 +0900
+// Terraform 기본 작업 흐름: 코드(원하는 상태) · state(지난번 결과) · 실제 인프라를 비교해 plan 을 만든다.
+digraph terraform_workflow {
+    rankdir=LR;
+    graph [fontname="NanumGothic", fontsize=12, pad=0.3, nodesep=0.35, ranksep=0.45];
+    node  [fontname="NanumGothic", fontsize=11, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#334155", penwidth=1.2];
+    edge  [fontname="NanumGothic", fontsize=10, color="#475569", penwidth=1.3];
+
+    init [label="terraform init\nprovider 설치\nlock 파일 생성", fillcolor="#FEF3C7"];
+    fmt  [label="fmt / validate\n형식·문법 검사"];
+    plan [label="terraform plan\n+ 만들기  ~ 바꾸기\n- 지우기  -/+ 지우고 다시", fillcolor="#E0E7FF", color="#4F46E5", penwidth=2];
+    apply [label="terraform apply\nplan 대로 실행\nstate 갱신", fillcolor="#DCFCE7"];
+    destroy [label="terraform destroy\n전부 지우기\n(→ apply 로 재현)", fillcolor="#FEE2E2"];
+    init -> fmt -> plan -> apply;
+    apply -> plan [label=" 코드 수정 후 반복", style=dashed];
+    apply -> destroy [style=dashed];
+
+    subgraph cluster_cmp {
+        label="plan 이 비교하는 세 가지";
+        style="rounded,dashed"; color="#94A3B8";
+        c1 [label="코드 (.tf)\n원하는 상태", fillcolor="#FFFBEB"];
+        c2 [label="state\n지난번에 만든 것", fillcolor="#FEE2E2"];
+        c3 [label="실제 인프라\n(refresh 로 조회)", fillcolor="#EEF2FF"];
+    }
+    c1 -> plan [style=dotted]; c2 -> plan [style=dotted]; c3 -> plan [style=dotted, label=" 다르면 드리프트"];
+}
