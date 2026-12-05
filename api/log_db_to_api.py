@@ -323,7 +323,25 @@ def get_anomaly_model():
     #     (alias 로 바로 받지 않고 버전을 먼저 정하면, 응답에 적는 버전과 실제 모델이 어긋나지 않는다)
     #   - 어떤 예외든 잡아서 raise ModelUnavailable(...) from e
     #   - 성공하면 _model_cache 에 model, version(문자열) 을 넣고 (model, version) 을 돌려준다
-    raise NotImplementedError("A1/A2")
+    if _model_cache:
+        return _model_cache["model"], _model_cache["version"]
+    try:
+        import mlflow
+        from mlflow.tracking import MlflowClient
+
+        client = MlflowClient(MLFLOW_TRACKING_URI)
+        model_version_info = client.get_model_version_by_alias(ANOMALY_MODEL_NAME, ANOMALY_MODEL_ALIAS)
+        # 2026-12-05 15:49:30 +0900
+        # 리뷰: 응답의 version 이 항상 문자열이 되도록 str 로 맞춘다.
+        version = str(model_version_info.version)
+        mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+        model = mlflow.pyfunc.load_model(f"models:/{ANOMALY_MODEL_NAME}/{version}")
+        _model_cache["model"] = model
+        _model_cache["version"] = version
+        return model, version
+    except Exception as e:
+        raise ModelUnavailable(f"모델 {ANOMALY_MODEL_NAME}@{ANOMALY_MODEL_ALIAS} 을 가져오지 못했습니다: {e}") from e
+
 
 @app.get("/api/v1/logs/anomaly")
 def detect_anomaly(minutes: int = Query(60, ge=1, le=1440, description="DB 의 마지막 몇 분을 채점할지")):
@@ -334,4 +352,28 @@ def detect_anomaly(minutes: int = Query(60, ge=1, le=1440, description="DB 의 �
     #   - 모델 signature 가 float 이라 int 가 들어가면 MLflow 가 거부한다
     # TODO A6: 분마다 {"minute", "is_anomaly"(bool), 피처 5개} 를 만들고 아래 형태로 돌려준다.
     #   {"model": "log-anomaly", "version": version, "minutes": 분 수, "anomaly_count": 이상 분 수, "results": [...]}
-    raise NotImplementedError("A3~A6")
+    try:
+        model, version = get_anomaly_model()
+    except ModelUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    if not os.path.exists(ANOMALY_DB_PATH):
+        raise HTTPException(status_code=404, detail=f"DB 파일을 찾을 수 없습니다: {ANOMALY_DB_PATH}")
+    features = load_features(ANOMALY_DB_PATH).tail(minutes)
+    X = features[FEATURE_COLUMNS].astype(float)
+    predictions = model.predict(X)
+    results = []
+    for minute, is_anomaly, row in zip(features.index, predictions, X.itertuples(index=False)):
+        result = {
+            "minute": minute,
+            "is_anomaly": bool(is_anomaly == -1),
+        }
+        result.update({col: float(val) for col, val in zip(FEATURE_COLUMNS, row)})
+        results.append(result)
+    anomaly_count = sum(1 for r in results if r["is_anomaly"])
+    return {
+        "model": ANOMALY_MODEL_NAME,
+        "version": version,
+        "minutes": len(results),
+        "anomaly_count": anomaly_count,
+        "results": results,
+    }
