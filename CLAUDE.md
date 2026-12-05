@@ -7,7 +7,7 @@ Apache Common Log를 파싱해 SQLite에 적재하고(ETL), FastAPI로 조회·�
 - `etl/` — `parser.py`(LogParser) → `etl.py`(ETLModule: extract/transform/load) → `run.py`(실행 진입점). 산출물은 `etl/logs.db`.
   - `parser_old.py`, `parser_case1.py`는 이전 버전 참고용이며 어디서도 import하지 않는다.
 - `api/` — `log_db_to_api.py`가 실제 API(`/api/v1/logs`, `/stats`, `/stats-ip`, `/summary`, `/errors`). `main.py`는 더미 데이터 연습용.
-- `ml/` — 10주차 이상 탐지. `synth_logs.py`가 합성 로그(에러 폭주·404 스캔·트래픽 폭증 + 분 단위 라벨)를 만들어 기존 ETL로 `ml/data/train_logs.db`(logs + labels)에 적재. `ml/data/`는 git 제외, `etl/logs.db`는 건드리지 않는다.
+- `ml/` — 10주차 이상 탐지. `synth_logs.py`가 합성 로그(에러 폭주·404 스캔·트래픽 폭증 + 분 단위 라벨)를 만들어 기존 ETL로 `ml/data/train_logs.db`(logs + labels)에 적재. `ml/data/`는 git 제외, `etl/logs.db`는 건드리지 않는다. `features.py`가 분 단위 피처(학습·서빙·드리프트 공용), `train.py`가 IsolationForest 학습 → MLflow 기록 → 레지스트리 `log-anomaly@champion`.
 - `tests/fixtures/` — 샘플 로그(`test_access.log`).
 - `docker/` — 빌드 컨텍스트는 루트. 컨테이너는 `DB_PATH=/app/etl/logs.db`, Ollama는 `host.docker.internal:11434`.
 - `etl/logs.db`는 git에 포함된다. Docker 이미지가 `etl/`을 복사해 쓰므로 무시 목록에 넣지 않는다.
@@ -18,10 +18,10 @@ Apache Common Log를 파싱해 SQLite에 적재하고(ETL), FastAPI로 조회·�
 
 ```bash
 uv venv --python 3.14 .venv
-uv pip install --python .venv/bin/python -r api/requirements.txt pandas confluent-kafka
+uv pip install --python .venv/bin/python -r api/requirements.txt pandas confluent-kafka mlflow==3.18.0 scikit-learn
 ```
 
-- `pandas`, `confluent-kafka`는 ETL(producer/consumer 포함)에만 필요해서 `api/requirements.txt`(Docker 이미지용)에는 없다.
+- `pandas`, `confluent-kafka`는 ETL(producer/consumer 포함)에만, `mlflow`, `scikit-learn`은 `ml/` 학습에만 필요해서 `api/requirements.txt`(Docker 이미지용)에는 없다.
 
 ## 실행
 
@@ -34,6 +34,9 @@ cd api && ../.venv/bin/uvicorn log_db_to_api:app --reload
 
 # 합성 학습 데이터 (루트에서, 기본 3일치 seed 42)
 .venv/bin/python ml/synth_logs.py
+
+# 학습 + MLflow 기록/등록 (MLflow 가 http://localhost:5001 에 떠 있어야 함)
+.venv/bin/python ml/train.py
 
 # 테스트 (루트에서)
 .venv/bin/python -m pytest api ml
