@@ -3,7 +3,7 @@
 목표: 인프라/ETL 경험을 기반으로 MLOps Engineer 또는 AI Platform Engineer로 전환  
 프로젝트: `log-analyzer`  
 기준일: 2026-12-05  
-바탕: `docs/20261204/ai_mlops_study_roadmap_16weeks.md` (3차 개정). 3차 파일은 그대로 두고 새로 적었다. 서버 A·libvirt·OL8.9 세부 메모는 3차 파일의 "실습 환경 기준"을 그대로 쓴다.
+바탕: `docs/20261204/ai_mlops_study_roadmap_16weeks.md` (3차 개정). 3차 파일은 그대로 두고 새로 적었다. 서버 A·libvirt·OL8.9 세부 메모는 3차 파일의 "실습 환경 기준"을 그대로 쓴다. 클라우드(AWS·NCP)는 쓰지 않고 모든 실습을 서버 A에서 한다 (2026-12-05 ian 결정).
 
 ## 한눈에: 무엇이 바뀌었나
 
@@ -14,6 +14,7 @@
 | 인프라 코드 작성 | 미정 | ian이 TODO 뼈대를 채움, Claude 리뷰 | producer·consumer에서 효과가 있었던 방식 |
 | CI/CD | 10주 CI(pytest + 빌드)만 | 10주 CI + 14주 CD(GHCR → Helm 배포) + 인프라 코드 lint | 배포 자동화가 없으면 포트폴리오가 수동 배포에서 끝남 |
 | 모니터링 | 14주 안에 Prometheus + anomaly_ratio 한 줄 | 15주 전체: Prometheus/Grafana + 데이터·모델 드리프트 | 운영 중인 모델을 감시하는 것이 MLOps의 절반 |
+| 클라우드 | 15주 AWS(+NCP) | 없음. 16주는 서버 A 운영 심화 | 비용 없이 서버 A 한 대로. 업그레이드·백업·원격 state는 실무에서 더 자주 하는 일 |
 | 전체 기간 | 16주 | 17주 (+1주) | 아래 "왜 17주인가" |
 
 ### 왜 17주인가
@@ -21,7 +22,7 @@
 - Ansible과 Terraform을 줄이지 않고 각각 한 주씩 실무형으로 채운다. 처음 쓰는 도구라서 두 주를 하나로 합치면 "돌아가게만" 하고 끝난다.
 - 대신 모니터링·드리프트를 독립된 한 주로 만들었다. 3차 개정의 14주(Helm + 관측 + 서빙)를 CI/CD 주와 모니터링 주로 나눈 셈이라 1주가 늘었다.
 - 9주 Kafka는 3단계까지 끝났고(PR #7) 4단계 작업 기록만 남아 일정은 밀리지 않았다.
-- 더 늘리지 않으려고 줄일 순서를 정해 둔다. 밀리면 16주 AWS를 3일로(EC2 1대 + S3 원격 state), 그래도 부족하면 NCP를 뺀다. Ansible·Terraform·CI/CD·드리프트는 줄이지 않는다.
+- 더 늘리지 않으려고 줄일 순서를 정해 둔다. 밀리면 16주 운영 심화를 3일로(etcd 백업·복구 + 원격 state만) 줄인다. Ansible·Terraform·CI/CD·드리프트는 줄이지 않는다.
 
 최종 포트폴리오 흐름:
 
@@ -36,7 +37,7 @@ git push ─▶ GitHub Actions: lint(ansible·terraform) + pytest → amd64 이�
                     └─ Terraform(libvirt 모듈) ─▶ Rocky 9 VM 3대 ─▶ kubeadm K8s 1.37
                                                        ├─ log-analyzer (Helm 차트)
                                                        └─ Prometheus + Grafana (드리프트 대시보드·알림)
-클라우드 경로: 같은 모듈 구조를 Terraform(aws) + S3 원격 state로 (16주)
+운영 심화(16주): Terraform state는 서버 A Postgres(pg backend), etcd 백업·복구, kubeadm 패치 업그레이드
 ```
 
 ## 17주 타임라인
@@ -54,7 +55,7 @@ git push ─▶ GitHub Actions: lint(ansible·terraform) + pytest → amd64 이�
 | 13주 | Ansible로 kubeadm 클러스터 + 앱 배포 | 인프라 | 예정 |
 | 14주 | CI/CD: GitHub Actions → GHCR → Helm 배포 | 운영 | 예정 (신규) |
 | 15주 | 모니터링 + 드리프트 탐지 | 운영 | 예정 (신규) |
-| 16주 | AWS(+NCP) 재학습 | 클라우드 | 예정 (먼저 줄일 주차) |
+| 16주 | 서버 A 운영 심화: 업그레이드·백업·원격 state | 운영 | 예정 (개정: AWS 대신, 먼저 줄일 주차) |
 | 17주 | 정리: README, 아키텍처, 면접 설명 | 정리 | 예정 |
 
 ## 버전 기준 (2026-12-05 확인)
@@ -65,12 +66,39 @@ git push ─▶ GitHub Actions: lint(ansible·terraform) + pytest → amd64 이�
 | Kubernetes | 1.37 | 3차 개정에서 확인. 지원 중 1.37/1.36/1.35 |
 | ansible-core (맥북) | 2.22.x | 3차 개정 그대로. 대상 Python: 서버 A 3.11, Rocky 9 기본 3.9 |
 | Terraform libvirt provider | dmacvicar/libvirt = 0.9.9 | 3차 개정 그대로. 0.7/0.8 예제는 안 돌아감 |
-| Terraform S3 원격 state (16주) | `use_lockfile = true` | S3 자체 잠금. DynamoDB 잠금(`dynamodb_table`)은 공식 문서에서 deprecated |
+| Terraform 원격 state (16주) | `pg` backend (서버 A Postgres) | 공식 문서: Postgres advisory lock으로 state 잠금 지원. `force-unlock`은 안 되지만 연결이 끊기면 잠금이 자동으로 풀린다 |
 | kube-prometheus-stack (Helm) | 94.5.0 (2026-12-04 최신) | 15주 시작 때 그 시점 최신으로 한 번 고정하고 `--version`으로 박는다 |
 | GitHub self-hosted runner | 서버 A(OL8.9, x64) | 공식 지원 목록에 Oracle Linux 8 이상, x64. 나가는 443만 필요 |
 | Evidently | 쓰지 않음 (선택) | 최신 0.7.23의 PyPI 분류가 Python 3.13까지. 3.14 동작 미확인이라 드리프트는 scipy·numpy로 직접 계산 |
 
-출처: docs.github.com (self-hosted runner 요구 사항·추가 문서), developer.hashicorp.com (S3 backend), pypi.org/project/evidently, prometheus-community/helm-charts 릴리스. K8s·Ansible·libvirt는 3차 개정 출처.
+출처: docs.github.com (self-hosted runner 요구 사항·추가 문서), developer.hashicorp.com (pg backend), pypi.org/project/evidently, prometheus-community/helm-charts 릴리스. K8s·Ansible·libvirt는 3차 개정 출처.
+
+## 서버 A 접속과 네트워크
+
+| 항목 | 값 |
+|------|----|
+| 서버 A 주소 | 192.168.35.72 (맥북과 같은 LAN 192.168.35.0/24) |
+| SSH 포트 | 10022 |
+| VM 네트워크 (12주) | 192.168.100.0/24, 서버 A 안의 libvirt 네트워크. LAN 대역과 겹치지 않음 |
+
+포트가 22가 아니라서 도구마다 따로 적어야 한다.
+
+| 도구 | 적는 곳 |
+|------|---------|
+| ssh (맥북) | `~/.ssh/config` 에 `Host serverA` / `HostName 192.168.35.72` / `Port 10022` / `User ian` |
+| Ansible | `hosts.ini` 에 `serverA ansible_host=192.168.35.72 ansible_port=10022` (ssh config를 읽으므로 위 설정만으로도 됨) |
+| Terraform libvirt | URI에 포트를 직접: `qemu+ssh://ian@192.168.35.72:10022/system?keyfile=...&knownhosts=...`. 이 provider는 `~/.ssh/config` 를 읽지 않는다 |
+| known_hosts | `ssh-keyscan -p 10022 192.168.35.72 >> ~/.ssh/known_hosts` (항목이 `[192.168.35.72]:10022` 형식으로 들어감) |
+| 서버 A SELinux | 22가 아닌 sshd 포트는 `ssh_port_t` 에 등록돼 있어야 한다. 11주 1일에 `sudo semanage port -l` 결과에서 확인 |
+
+맥북에서 VM(192.168.100.x)에 닿는 방법. kubectl·Ansible·브라우저(Grafana)가 모두 여기에 걸린다.
+
+| 방법 | 설정 | 선택 |
+|------|------|------|
+| route 모드 + 맥북 정적 경로 | libvirt 네트워크를 NAT 대신 `route` 모드로. 맥북: `sudo route -n add -net 192.168.100.0/24 192.168.35.72`. 서버 A: IP 포워딩, firewalld에서 두 대역 사이 허용 | 추천. VM IP로 바로 접속, 네트워크 기초 2부 실습이 됨 |
+| SSH 경유 | Ansible은 `ProxyJump serverA`, kubectl은 `ssh -L 6443:<cp IP>:6443 serverA` + kubeadm `certSANs` 에 127.0.0.1 | route가 막힐 때 대안. 설정이 적음 |
+
+맥북의 정적 경로는 재부팅하면 사라진다. 12주에 스크립트 하나로 남긴다.
 
 ---
 
@@ -170,9 +198,9 @@ terraform/
 | 4일 | state 실습: `state list/show`, 리소스 하나를 손으로 지운 뒤 `plan`으로 드리프트 확인, `terraform import` 또는 `moved` 블록 하나 | state가 실제와 어긋날 때 어떻게 보이나 | 드리프트를 plan으로 설명 |
 | 5일 | `outputs.tf` → `local_file`로 13주 인벤토리 생성, `destroy` → `apply` 재현, `.terraform.lock.hcl` 커밋, 작업 기록 | lock 파일과 버전 고정, tfstate는 git에 넣지 않음 | 다시 만들어도 같은 IP |
 
-3차 개정의 함정 메모는 그대로: libvirt URI에 `keyfile`·`knownhosts`, `memory_unit = "MiB"`, `cpu = { mode = "host-passthrough" }`, 이미지는 x86_64 GenericCloud.
+libvirt 네트워크는 아래 "서버 A 접속과 네트워크"의 route 모드로 만든다 (네트워크 기초 2부). 3차 개정의 함정 메모는 그대로: libvirt URI에 `keyfile`·`knownhosts`, `memory_unit = "MiB"`, `cpu = { mode = "host-passthrough" }`, 이미지는 x86_64 GenericCloud.
 
-state 백엔드: 이 주는 로컬 state. 원격 state(S3 + `use_lockfile`)는 16주 AWS에서 한다. 로컬 `terraform.tfstate`는 맥북에만 두고 `.gitignore`에 넣는다.
+state 백엔드: 이 주는 로컬 state. 원격 state(서버 A Postgres)는 16주에 옮긴다. 로컬 `terraform.tfstate`는 맥북에만 두고 `.gitignore`에 넣는다.
 
 하지 말 것: Terraform Cloud, Terragrunt, Packer, 0.7/0.8용 블로그 예제 복사.
 
@@ -258,19 +286,25 @@ private로 바꾸면 달라지는 것 (2026-12-05 GitHub 문서 확인):
 
 하지 말 것: Evidently 전체 도입, 자동 재학습 루프, Loki·Tempo, 장기 저장소.
 
-## 16주 — AWS(+NCP) 재학습 (먼저 줄일 주차)
+## 16주 — 서버 A 운영 심화 (개정: AWS 대신, 먼저 줄일 주차)
 
-- AWS: IAM, VPC·서브넷·보안그룹(네트워크 기초 3부), EC2
-- Terraform: 12주 모듈 구조를 그대로 `envs/aws/`로. 원격 state는 S3 + `use_lockfile = true` (실무 표준 구성). 13주 Ansible 역할 재사용
-- 비용: 서울 리전 가격 재계산, 실습 끝마다 `terraform destroy`, 예산 알림
-- 줄일 때: EC2 1대 + S3 원격 state + 앱 Compose 배포만 (3일)
-- NCP: 시간이 남을 때만
+관점: 클라우드를 쓰지 않는 대신, 실무에서 클러스터를 맡으면 바로 하게 되는 일을 서버 A에서 한 바퀴 돈다. 비용은 0원이다.
 
-하지 말 것: EKS, 관리형 서비스 여러 개.
+| 날 | 할 일 | 끝 조건 |
+|----|-------|---------|
+| 1일 | Terraform 원격 state: 서버 A Compose에 Postgres 추가(Ansible 역할 수정), `backend "pg"`, `terraform init -migrate-state`. 두 터미널에서 동시에 `apply`해서 잠금 확인 | 맥북에 로컬 tfstate가 없어도 `plan` 동작 |
+| 2일 | etcd 백업·복구: `etcdctl snapshot save`를 CronJob 또는 Ansible로 정기화, 네임스페이스 하나를 지운 뒤 스냅샷으로 복구 | 지운 리소스가 돌아옴 |
+| 3일 | kubeadm 패치 업그레이드(1.37.x → 최신 1.37.y): cp 먼저, worker는 `drain` → 업그레이드 → `uncordon` | 앱이 끊기지 않고 3대 모두 새 버전 |
+| 4일 | 장애 연습: worker 1대 `virsh destroy`, 파드 재배치 확인, Terraform `apply`로 노드 재생성 + Ansible로 다시 join | 노드 3대 복구, Grafana에 장애 구간이 보임 |
+| 5일 | MLflow 백엔드도 Postgres로 옮기기(선택), 운영 작업 기록(런북 형식) | 런북 3개: 백업·복구, 업그레이드, 노드 교체 |
+
+하지 말 것: 마이너 버전 업그레이드(1.37 → 1.38)는 새 버전이 나와 있고 시간이 남을 때만. Velero, 외부 etcd.
+
+이후 과제(로드맵 밖): AWS·NCP. 12주 Terraform 모듈 구조를 `envs/aws/`로 옮기면 되도록 만들어 둔다.
 
 ## 17주 — 정리
 
-- README: 배포 경로 셋 (Compose / 서버 A + KVM + kubeadm + CI/CD / AWS), 모니터링 화면 캡처
+- README: 배포 경로 둘 (맥북 Compose / 서버 A + KVM + kubeadm + CI/CD)과 운영 런북, 모니터링 화면 캡처
 - 아키텍처 그림, 작업 기록 모음, 저장소 public 재전환(서버 A runner 먼저 삭제)
 - 면접용 한 장: 왜 Kafka를 넣었나, Ansible·Terraform 역할을 어떻게 나눴나, 코드와 모델 배포를 왜 나눴나, 드리프트를 누가 어떻게 판단하나, 장애를 어떻게 되돌리나
 
@@ -280,8 +314,9 @@ private로 바꾸면 달라지는 것 (2026-12-05 GitHub 문서 확인):
 
 | 상황 | 대신 할 것 |
 |------|-----------|
-| vmx/svm = 0 또는 메모리 부족 | 12–13주를 AWS EC2 3대로 (16주 내용을 당김, Ansible 11주는 그대로). 16주는 정리 보강 |
-| 일정이 크게 밀림 | 16주 AWS를 3일로, 그다음 13주를 kind로 |
+| vmx/svm = 0 (서버 A에서 KVM 불가) | VM 없이 서버 A 한 대에 kind 3노드. 단 OL8 기본 cgroup v1에서는 K8s 1.37 kubelet이 뜨지 않으므로 먼저 커널 인자로 cgroup v2 전환. 12주 Terraform은 `kreuzwerker/docker` provider로 대체 |
+| 서버 A 메모리 부족 | worker를 1대로 줄여 2노드 클러스터 |
+| 일정이 크게 밀림 | 16주를 3일로, 그다음 13주를 kind로 |
 
 ## 역할 분담
 
@@ -304,9 +339,9 @@ private로 바꾸면 달라지는 것 (2026-12-05 GitHub 문서 확인):
 | 13주 | `ansible/` k8s 역할 3개, `k8s/*.yaml`, 처음부터 재구축 기록 |
 | 14주 | `helm/log-analyzer/`, `cd.yml`, 인프라 lint, 롤백 기록 |
 | 15주 | kube-prometheus-stack `values.yaml`, `/metrics`, `ml/drift.py`, Grafana 대시보드 JSON, 알림 규칙 |
-| 16주 | `terraform/envs/aws/`, S3 원격 state |
+| 16주 | pg backend 설정, etcd 백업 CronJob, 런북 3개 |
 | 17주 | README, 아키텍처 그림, 면접 한 장 |
 
 ## 범위 한 줄
 
-모델 하나(IsolationForest), 레지스트리 하나(MLflow), 클러스터 하나(kubeadm 3노드), 배포 파이프라인 하나(Actions → GHCR → Helm), 대시보드 하나(Grafana), 인프라 코드는 실무 구조로(Ansible 역할 + Terraform 모듈). EKS, KServe, Argo CD, 딥러닝은 없다.
+모델 하나(IsolationForest), 레지스트리 하나(MLflow), 클러스터 하나(kubeadm 3노드), 배포 파이프라인 하나(Actions → GHCR → Helm), 대시보드 하나(Grafana), 인프라 코드는 실무 구조로(Ansible 역할 + Terraform 모듈). 클라우드(AWS·NCP), EKS, KServe, Argo CD, 딥러닝은 없다. 모든 실습은 서버 A 한 대에서 비용 없이 한다.

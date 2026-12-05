@@ -58,7 +58,6 @@ PHASE_COLORS = {
     "ML": (124, 58, 237),
     "인프라": (37, 99, 235),
     "운영": (13, 148, 136),
-    "클라우드": (234, 88, 12),
     "정리": (75, 85, 99),
 }
 
@@ -75,7 +74,9 @@ TIMELINE = [
     ("kubeadm 클러스터 + 앱", 13, 13, "인프라", "todo", ""),
     ("CI/CD (Actions→GHCR→Helm)", 14, 14, "운영", "todo", "신규"),
     ("모니터링 + 드리프트", 15, 15, "운영", "todo", "신규"),
-    ("AWS (+NCP)", 16, 16, "클라우드", "todo", ""),
+    # 2026-12-05 13:48:40 +0900
+    # AWS 대신 서버 A 운영 심화 (클라우드 미사용 결정)
+    ("서버 A 운영 심화", 16, 16, "운영", "todo", "개정"),
     ("정리 · 면접 준비", 17, 17, "정리", "todo", ""),
 ]
 TOTAL_WEEKS = 17
@@ -166,7 +167,9 @@ class RoadmapPDF(FPDF):
         cards = [
             ("17주", "16주 → 17주 (+1주)", "Ansible·Terraform을 줄이지 않고 모니터링 주를 따로 만들었다", NAVY),
             ("11–12주", "Ansible·Terraform 실무형", "역할·group_vars·Vault·lint / 모듈·tfvars·state·import", ACCENT),
-            ("14–15주", "CI/CD + 드리프트", "Actions → GHCR → Helm, Prometheus·Grafana·PSI", TEAL),
+            # 2026-12-05 13:48:47 +0900
+            # 세 번째 카드: 16주 운영 심화까지 포함
+            ("14–16주", "CI/CD · 드리프트 · 운영", "Actions→GHCR→Helm, PSI 드리프트, 백업·업그레이드 (서버 A만, 비용 0)", TEAL),
         ]
         gap = 4
         w = (self.epw - gap * 2) / 3
@@ -278,7 +281,7 @@ class RoadmapPDF(FPDF):
             0,
             4.6,
             "진한 막대 = 완료, 테두리 막대 = 진행 중(9주, 노란 열이 현재 위치), 연한 막대 = 예정. "
-            "'신규'·'보강'은 이번 개정에서 새로 넣거나 깊게 만든 주차.",
+            "'신규'·'보강'·'개정'은 이번 개정에서 새로 넣거나 바꾼 주차.",
         )
 
     # --- 본문 블록 ----------------------------------------------------------
@@ -287,7 +290,9 @@ class RoadmapPDF(FPDF):
         if self.get_y() > self.h - 70:
             self.add_page()
         self.ln(4)
-        is_new = any(k in text for k in ("신규", "보강"))
+        # 2026-12-05 13:48:40 +0900
+        # "개정" 주차(16주)도 신규·보강과 같은 색으로
+        is_new = any(k in text for k in ("신규", "보강", "개정"))
         color = TEAL if is_new else NAVY
         y = self.get_y()
         self.set_fill_color(*color)
@@ -299,7 +304,7 @@ class RoadmapPDF(FPDF):
         self.ln(2.5)
 
     def h3(self, text: str) -> None:
-        if self.get_y() > self.h - 70:
+        if self.get_y() > self.h - 50:
             self.add_page()
         self.ln(1.5)
         self.set_x(self.l_margin)
