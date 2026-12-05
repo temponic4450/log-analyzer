@@ -44,6 +44,9 @@ def test_add_minute(small_df: pd.DataFrame):
     out = features.add_minute(small_df)
     assert list(out["minute"]) == ["2026-08-16 09:00"] * 3 + ["2026-08-16 09:01"] * 2 + ["2026-08-16 09:03"]
     assert "minute" not in small_df.columns            # 원본은 그대로
+    # 2026-12-05 14:49:27 +0900
+    # time 열도 원본은 문자열 그대로여야 한다 (호출한 쪽 df 를 몰래 바꾸면 안 됨)
+    assert small_df["time"].tolist() == [r[0] for r in ROWS]
 
 
 def test_build_features_values(small_df: pd.DataFrame):
