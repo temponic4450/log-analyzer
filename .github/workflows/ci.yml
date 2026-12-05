@@ -1,0 +1,73 @@
+# 2026-12-05 20:05:15 +0900
+# 10주차 CI: push·PR 마다 (1) Python 3.14 pytest(api, ml) → (2) API 이미지 docker build(푸시 안 함) → (3) Trivy 이미지 스캔.
+# 테스트는 가짜 모델·tmp_path 합성 DB 를 쓰므로 MLflow 서버나 ml/data/train_logs.db 없이 돈다.
+# 외부 액션은 태그 대신 커밋 SHA 로 고정한다(태그는 옮겨질 수 있어 공급망 공격 통로가 된다). 주석의 버전은 사람이 읽으려는 것.
+name: ci
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+# 기본 토큰은 읽기만. 이 워크플로는 아무것도 쓰거나 푸시하지 않는다.
+permissions:
+  contents: read
+
+# 같은 브랜치/PR 에 새 커밋이 오면 이전 실행은 취소한다.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # 로컬(CLAUDE.md)과 같은 방식: uv 로 3.14 venv 를 만들고 루트 requirements.txt 를 설치한다.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.txt
+
+      - name: Create venv (Python 3.14)
+        run: |
+          uv venv --python 3.14 .venv
+          uv pip install --python .venv/bin/python -r requirements.txt
+
+      - name: pytest api ml
+        run: .venv/bin/python -m pytest api ml -q
+
+  docker:
+    # 테스트가 통과해야 이미지를 만든다.
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: log-analyzer-api:ci-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # 빌드 컨텍스트는 루트(CLAUDE.md docker/ 규칙). 이미지는 러너 로컬에만 두고 레지스트리에 올리지 않는다.
+      - name: docker build
+        run: docker build -f docker/Dockerfile -t "$IMAGE" .
+
+      # 빌드만 되고 실행 시 import 가 깨지는 경우를 잡는 최소 스모크 테스트.
+      - name: Smoke test (import app)
+        run: docker run --rm "$IMAGE" python -c "import api.log_db_to_api as m; print(m.app.title)"
+
+      # OS 패키지 + 파이썬 라이브러리 취약점 스캔.
+      # 고칠 버전이 나온(ignore-unfixed) HIGH/CRITICAL 이 있으면 실패시킨다. 패치 없는 CVE 는 표에만 남긴다.
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          scan-type: image
+          image-ref: ${{ env.IMAGE }}
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: "1"
