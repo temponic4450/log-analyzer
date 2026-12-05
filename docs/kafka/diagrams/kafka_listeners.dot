@@ -1,0 +1,27 @@
+// 2026-12-05 13:57:41 +0900
+// 리스너 3개: 누가 어느 주소로 브로커에 붙는지. KAFKA_LISTENERS / ADVERTISED_LISTENERS / ports 매핑.
+digraph kafka_listeners {
+    rankdir=LR;
+    graph [fontname="NanumGothic", fontsize=12, pad=0.3, nodesep=0.4, ranksep=0.45];
+    node  [fontname="NanumGothic", fontsize=11, shape=box, style="rounded,filled", color="#334155", penwidth=1.2, fillcolor="#FFFFFF"];
+    edge  [fontname="NanumGothic", fontsize=10, color="#475569", penwidth=1.3];
+    subgraph cluster_mac {
+        label="Mac (호스트)"; style="rounded,filled"; fillcolor="#FFFBEB"; color="#D97706";
+        py [label="producer.py / consumer.py\nbootstrap.servers=localhost:9092", fillcolor="#FEF3C7"];
+    }
+    subgraph cluster_net {
+        label="Compose 네트워크 (서비스 이름이 곧 호스트 이름)"; style="rounded,filled"; fillcolor="#EEF2FF"; color="#6366F1";
+        init [label="kafka-init\n--bootstrap-server kafka:19092"];
+        subgraph cluster_k {
+            label="kafka 컨테이너"; style="rounded,filled"; fillcolor="#FFFFFF"; color="#4F46E5";
+            port [label="ports \"9092:9092\"\nMac 9092 → 컨테이너 9092", shape=cds, fillcolor="#F1F5F9"];
+            l1 [label="PLAINTEXT_HOST  :9092\n알려 주는 주소 localhost:9092", fillcolor="#FEF3C7", color="#D97706"];
+            l2 [label="PLAINTEXT  :19092\n알려 주는 주소 kafka:19092", fillcolor="#E0E7FF", color="#4F46E5"];
+            l3 [label="CONTROLLER  :9093\n밖으로 안 엶 (KRaft 내부)", fillcolor="#EDE9FE", color="#7C3AED"];
+        }
+    }
+    py -> port [color="#D97706", penwidth=1.8];
+    port -> l1 [color="#D97706", penwidth=1.8];
+    init -> l2 [color="#4F46E5", penwidth=1.8];
+    l3 -> l3 [label=" 컨트롤러 투표\n 1@kafka:9093", style=dashed];
+}

@@ -1,0 +1,27 @@
+// 2026-12-05 13:57:41 +0900
+// producer.py 의 흐름. produce 는 버퍼에 넣을 뿐이고, 결과는 콜백으로 나중에 온다.
+digraph kafka_producer_flow {
+    rankdir=TB;
+    graph [fontname="NanumGothic", fontsize=12, pad=0.3, nodesep=0.6, ranksep=0.4];
+    node  [fontname="NanumGothic", fontsize=11, shape=box, style="rounded,filled", color="#334155", penwidth=1.2, fillcolor="#FFFFFF"];
+    edge  [fontname="NanumGothic", fontsize=10, color="#475569", penwidth=1.3];
+    // 왼쪽 열: producer.py (메인 스레드) / 오른쪽 열: 라이브러리·브로커. 클러스터 대신 색으로 구분한다.
+    {
+        node [fillcolor="#FFFBEB", color="#D97706"];
+        a [label="① Producer({bootstrap.servers, acks=all})   48행"];
+        b [label="② for line in 파일:  produce(topic, value, callback)   64행\n버퍼에 넣기만 하고 바로 돌아온다"];
+        c [label="③ poll(0)   71행\n그동안 끝난 전송의 콜백을 실행\n(파일 끝까지 줄마다 ②③ 반복)"];
+        d [label="④ flush(10)   74행\n남은 메시지가 다 끝날 때까지 최대 10초 대기"];
+        e [label="⑤ read == delivered ?   80행\n같으면 exit 0, 다르면 exit 1"];
+        cb [label="on_delivery(err, msg)   30행\n성공 → delivered += 1\n실패 → failed += 1", fillcolor="#FEF3C7", color="#D97706", penwidth=1.6];
+        a -> b -> c -> d -> e;
+    }
+    q [label="librdkafka 내부 전송 큐 (백그라운드 스레드)\n여러 메시지를 배치로 묶어 보냄", fillcolor="#F1F5F9", color="#94A3B8"];
+    br [label="Broker\n파티션 0 끝에 저장\nacks=all: 저장을 확인한 뒤 응답", fillcolor="#E0E7FF", color="#4F46E5"];
+    {rank=same; b; q;}
+    {rank=same; c; br;}
+    {rank=same; d; cb;}
+    b -> q [label=" 넣기", color="#D97706"];
+    q -> br [label=" 전송"];
+    br -> cb [label=" ack 또는 에러 →\n poll/flush 가 콜백 호출", style=dashed, color="#D97706"];
+}
