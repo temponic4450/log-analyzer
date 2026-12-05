@@ -1,18 +1,9 @@
 # 2026-12-05 20:39:45 +0900
-# Docker Engine + compose 플러그인. 실무 포인트: 충돌 패키지 정리 -> 저장소 -> 설치 -> 서비스 -> 권한.
-#
-# TODO(ian) 순서대로:
-#  1. 충돌 패키지 제거      -> ansible.builtin.dnf state: absent
-#     (주의: 지우기 전에 podman 으로 돌던 컨테이너가 없는지 1번 확인해 둘 것)
-#  2. dnf-plugins-core 설치 -> dnf
-#  3. Docker 저장소 등록     -> ansible.builtin.get_url 로 repo 파일을 /etc/yum.repos.d/docker-ce.repo 에 받기
-#     (dnf config-manager 를 command 로 부르는 것보다 멱등성 확인이 쉬움)
-#  4. 패키지 설치            -> dnf
-#  5. daemon.json 배치       -> ansible.builtin.copy (content: 로 JSON, 예: log-driver json-file, max-size 10m)
-#                              변경되면 notify: Restart docker
-#  6. docker 서비스 enabled+started -> systemd_service
-#  7. docker_users 를 docker 그룹에 -> ansible.builtin.user (groups, append: true !! 빠뜨리면 기존 그룹이 지워짐)
-#
+# 2026-12-05 21:23:49 +0900
+# Docker Engine + compose 플러그인. 실무 순서: 충돌 패키지 정리 -> 저장소 -> 설치 -> 설정 -> 서비스 -> 권한.
+#  - 저장소는 dnf config-manager(command) 대신 get_url 로 받아 멱등성 확보
+#  - daemon.json 이 바뀌면 notify: Restart docker
+#  - user 모듈의 append: true 가 없으면 기존 보조 그룹이 지워진다
 # 확인: 두 번째 실행에서 changed=0, ssh 로 들어가 docker compose version
 - name: Remove conflicting packages
   ansible.builtin.dnf:

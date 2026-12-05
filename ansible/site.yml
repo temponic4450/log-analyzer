@@ -1,13 +1,10 @@
 # 2026-12-05 20:39:45 +0900
-# 역할을 묶는 진입 플레이북. 실행은 ansible/ 안에서:
+# 2026-12-05 21:23:49 +0900
+# 역할을 묶는 진입 플레이북. kvm_hosts 에 common -> docker 순서로 적용 (become: 패키지·서비스 작업)
+# 실행은 ansible/ 안에서:
 #   ansible-playbook site.yml --check --diff     # 미리 보기 (바꾸지 않음)
 #   ansible-playbook site.yml                    # 실제 적용
 #   ansible-playbook site.yml --tags docker      # 한 역할만
-# TODO(ian): 플레이 1개 작성
-#   - 대상: kvm_hosts 그룹
-#   - 패키지·서비스를 다루므로 sudo 필요 (플레이 수준 키 하나)
-#   - roles: 목록에 common, docker 순서로. 각 역할에 같은 이름의 tag 를 붙인다
-#     (힌트: roles 항목을 문자열 대신 {role: ..., tags: ...} 형태로)
 - name : "Log Analyzer 서버 공통 설정"
   hosts: kvm_hosts
   become: true
