@@ -6,7 +6,7 @@ Apache Common Log를 파싱해 SQLite에 적재하고(ETL), FastAPI로 조회·�
 
 - `etl/` — `parser.py`(LogParser) → `etl.py`(ETLModule: extract/transform/load) → `run.py`(실행 진입점). 산출물은 `etl/logs.db`.
   - `parser_old.py`, `parser_case1.py`는 이전 버전 참고용이며 어디서도 import하지 않는다.
-- `api/` — `log_db_to_api.py`가 실제 API(`/api/v1/logs`, `/stats`, `/stats-ip`, `/summary`, `/errors`). `main.py`는 더미 데이터 연습용.
+- `api/` — `log_db_to_api.py`가 실제 API(`/api/v1/logs`, `/stats`, `/stats-ip`, `/summary`, `/errors`, `/anomaly`). `/anomaly`는 `MLFLOW_TRACKING_URI`의 `log-anomaly@champion`으로 `ANOMALY_DB_PATH`(기본 `ml/data/train_logs.db`)의 마지막 N분을 채점한다. `main.py`는 더미 데이터 연습용.
 - `ml/` — 10주차 이상 탐지. `synth_logs.py`가 합성 로그(에러 폭주·404 스캔·트래픽 폭증 + 분 단위 라벨)를 만들어 기존 ETL로 `ml/data/train_logs.db`(logs + labels)에 적재. `ml/data/`는 git 제외, `etl/logs.db`는 건드리지 않는다. `features.py`가 분 단위 피처(학습·서빙·드리프트 공용), `train.py`가 IsolationForest 학습 → MLflow 기록 → 레지스트리 `log-anomaly@champion`.
 - `tests/fixtures/` — 샘플 로그(`test_access.log`).
 - `docker/` — 빌드 컨텍스트는 루트. 컨테이너는 `DB_PATH=/app/etl/logs.db`, Ollama는 `host.docker.internal:11434`.
@@ -22,7 +22,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 ```
 
 - 의존성은 루트 `requirements.txt`(로컬 `.venv` 전체 `pip freeze`) 하나로 관리한다. 패키지를 추가하면 `uv pip freeze --python .venv/bin/python > requirements.txt` 로 다시 만든다.
-- 예외: Docker API 이미지(alpine)는 `docker/requirements-api.txt`(fastapi, uvicorn, httpx, pytest)만 쓴다. kafka·sklearn·matplotlib 은 musl cp314 휠이 없어 alpine 빌드가 깨지기 때문이다.
+- 예외: Docker API 이미지(python:3.14-slim)는 `docker/requirements-api.txt`(fastapi, uvicorn, httpx, pytest, mlflow-skinny, scikit-learn, skops, pandas)만 쓴다. kafka·matplotlib 등 학습·개발용은 넣지 않는다. 10주차 /anomaly 때문에 alpine 에서 slim 으로 바꿨다(sklearn 은 musl cp314 휠이 없다).
 
 ## 실행
 
