@@ -1,0 +1,9 @@
+---
+# 2026-12-05 20:39:45 +0900
+# TODO(ian): "Restart docker" 이름의 handler 1개 (systemd_service, state: restarted)
+#   handler 는 notify 받은 태스크가 changed 일 때만, 플레이 끝에 한 번 실행된다.
+
+- name : Restart docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: restarted 

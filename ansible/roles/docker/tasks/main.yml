@@ -1,0 +1,65 @@
+# 2026-12-05 20:39:45 +0900
+# Docker Engine + compose 플러그인. 실무 포인트: 충돌 패키지 정리 -> 저장소 -> 설치 -> 서비스 -> 권한.
+#
+# TODO(ian) 순서대로:
+#  1. 충돌 패키지 제거      -> ansible.builtin.dnf state: absent
+#     (주의: 지우기 전에 podman 으로 돌던 컨테이너가 없는지 1번 확인해 둘 것)
+#  2. dnf-plugins-core 설치 -> dnf
+#  3. Docker 저장소 등록     -> ansible.builtin.get_url 로 repo 파일을 /etc/yum.repos.d/docker-ce.repo 에 받기
+#     (dnf config-manager 를 command 로 부르는 것보다 멱등성 확인이 쉬움)
+#  4. 패키지 설치            -> dnf
+#  5. daemon.json 배치       -> ansible.builtin.copy (content: 로 JSON, 예: log-driver json-file, max-size 10m)
+#                              변경되면 notify: Restart docker
+#  6. docker 서비스 enabled+started -> systemd_service
+#  7. docker_users 를 docker 그룹에 -> ansible.builtin.user (groups, append: true !! 빠뜨리면 기존 그룹이 지워짐)
+#
+# 확인: 두 번째 실행에서 changed=0, ssh 로 들어가 docker compose version
+- name: Remove conflicting packages
+  ansible.builtin.dnf:
+    name: "{{ docker_conflicts }}"
+    state: absent
+
+- name: Install dnf-plugins-core
+  ansible.builtin.dnf:
+    name: dnf-plugins-core
+    state: present
+
+- name: Add Docker repository
+  ansible.builtin.get_url:  
+    url: "{{ docker_repo_url }}"
+    dest: /etc/yum.repos.d/docker-ce.repo
+    mode: '0644'
+
+- name: Install Docker packages
+  ansible.builtin.dnf:
+    name: "{{ docker_packages }}"
+    state: present  
+
+- name: Deploy Docker daemon.json
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    mode: '0644'
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": {
+          "max-size": "10m"
+        }
+      }
+  notify:
+    - Restart docker
+
+- name: Enable and start Docker service
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Add users to docker group
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  loop: "{{ docker_users }}"  
+
+

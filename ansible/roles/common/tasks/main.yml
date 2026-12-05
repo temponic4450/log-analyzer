@@ -1,0 +1,41 @@
+# 2026-12-05 20:39:45 +0900
+# 서버 공통 기본 설정. 원칙: 모듈 우선, shell/command 는 마지막 수단.
+# 모든 태스크에 name: 을 붙인다 (lint 규칙 name[missing]). 모듈은 FQCN(ansible.builtin.xxx)으로.
+#
+# TODO(ian) 순서대로:
+#  1. 시간대 설정          -> community.general.timezone
+#  2. 공통 패키지 설치      -> ansible.builtin.dnf (state: present, 목록 변수 사용)
+#  3. chronyd 활성화+시작   -> ansible.builtin.systemd_service (enabled, state)
+#  4. firewalld 설치/시작   -> dnf + systemd_service
+#  5. 포트 열기 (반복)      -> ansible.posix.firewalld (permanent: true, immediate: true)
+#                              반복은 loop: "{{ common_firewall_ports }}"
+#  6. (도전) 1일차 semanage 조회를 태스크로: command 모듈 + register + changed_when: false
+#     -> 조회성 명령은 changed 로 보고되지 않게 하는 실무 패턴
+
+- name: Set the system timezone
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+
+- name: Install common packages
+  ansible.builtin.dnf:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Enable and start chronyd service
+  ansible.builtin.systemd_service:
+    name: chronyd
+    enabled: true
+    state: started
+
+- name: Keep firewalld stopped (dev server, closed network)
+  ansible.builtin.systemd_service:
+    name: firewalld
+    enabled: false
+    state: stopped
+  
+
+- name: Check SELinux port contexts
+  ansible.builtin.command: semanage port -l
+  register: semanage_output
+  changed_when: false
+  

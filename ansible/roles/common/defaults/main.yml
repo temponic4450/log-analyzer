@@ -1,0 +1,9 @@
+# 2026-12-05 20:39:45 +0900
+# 역할 기본값 (우선순위 가장 낮음. group_vars 가 덮어쓴다)
+# TODO(ian): 아래 변수를 정의
+#   common_timezone   : Asia/Seoul
+#   common_packages   : 서버 공통 도구 목록 (예: vim, git, chrony, tar, rsync, python3.11 쪽 pip 는 불필요)
+#   common_firewall_ports : 열어 둘 포트 목록. 형식 "8000/tcp". 지금은 log-analyzer API 8000/tcp 하나
+# 변수 이름은 역할 이름을 접두어로 붙이는 게 관례 (ansible-lint var-naming 규칙)
+common_timezone : Asia/Seoul
+common_packages : [vim, git, chrony, tar, rsync]
