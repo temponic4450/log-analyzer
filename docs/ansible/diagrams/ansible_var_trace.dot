@@ -1,0 +1,22 @@
+// 2026-12-07 21:39:48 +0900
+// 변수 두 개를 끝까지 따라가기: 비밀값(github_token) / 평문 값(Kafka 주소)
+digraph ansible_var_trace {
+    rankdir=LR;
+    graph [fontname="NanumGothic", fontsize=12, pad=0.3, nodesep=0.3, ranksep=0.35];
+    node  [fontname="NanumGothic", fontsize=10, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#334155", penwidth=1.1];
+    edge  [fontname="NanumGothic", fontsize=9, color="#475569", penwidth=1.2];
+
+    v1 [label="vault.yml (암호화)\nvault_github_token: github_pat_…", fillcolor="#FEE2E2"];
+    v2 [label="vars.yml\ngithub_token:\n\"{{ vault_github_token }}\""];
+    v3 [label="tasks 3번 git\nrepo: https://{{ github_token }}@…\nno_log: true", fillcolor="#E0E7FF"];
+    v4 [label="서버 A\n/opt/log-analyzer (clone)"];
+    v1 -> v2 -> v3 -> v4;
+
+    k1 [label="hosts.ini\nansible_host=192.168.35.72", fillcolor="#FEF3C7"];
+    k2 [label="defaults\nlog_analyzer_kafka_broker_address:\n\"{{ ansible_host }}\""];
+    k3 [label="templates/env.j2\nKAFKA_ADVERTISED_HOST=\n{{ log_analyzer_kafka_broker_address }}"];
+    k4 [label="서버 A docker/.env\nKAFKA_ADVERTISED_HOST=\n192.168.35.72"];
+    k5 [label="docker-compose.yml\n${KAFKA_ADVERTISED_HOST:-localhost}", fillcolor="#E0E7FF"];
+    k6 [label="Kafka 가 맥북 클라이언트에게\n192.168.35.72:9092 로 오라고 알려 줌", fillcolor="#DCFCE7"];
+    k1 -> k2 -> k3 -> k4 -> k5 -> k6;
+}

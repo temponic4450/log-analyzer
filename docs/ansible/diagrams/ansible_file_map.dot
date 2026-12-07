@@ -1,0 +1,34 @@
+// 2026-12-07 21:39:48 +0900
+// ansible-playbook site.yml 한 번이 ansible/ 안의 파일을 어떤 순서로 읽는지 (4일차 log_analyzer 기준)
+digraph ansible_file_map {
+    rankdir=TB;
+    graph [fontname="NanumGothic", fontsize=12, pad=0.3, nodesep=0.25, ranksep=0.45];
+    node  [fontname="NanumGothic", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#334155", penwidth=1.2];
+    edge  [fontname="NanumGothic", fontsize=9.5, color="#475569", penwidth=1.2];
+
+    subgraph cluster_inv { label="① 어디에 · 무슨 값으로 (inventory)"; style="rounded,dashed"; color="#94A3B8"; fontname="NanumGothic";
+        cfg  [label="ansible.cfg\ninventory 경로, roles_path,\nremote_user, vault_password_file", fillcolor="#FEF3C7"];
+        hosts [label="inventories/lab/hosts.ini\n[kvm_hosts] home-ol8.9\nansible_host=192.168.35.72"];
+        all  [label="group_vars/all.yml\nansible_python_interpreter"];
+        gv   [label="group_vars/kvm_hosts/vars.yml\nkvm_users, github_token"];
+        vault [label="group_vars/kvm_hosts/vault.yml\n(암호화) vault_github_token", fillcolor="#FEE2E2"];
+    }
+    subgraph cluster_play { label="② 무엇을 (playbook)"; style="rounded,dashed"; color="#94A3B8"; fontname="NanumGothic";
+        site [label="site.yml\nhosts: kvm_hosts, become: true\nroles: common → docker →\nkvm_host → log_analyzer", fillcolor="#E0E7FF"];
+    }
+    subgraph cluster_role { label="③ 어떻게 (roles/log_analyzer/)"; style="rounded,dashed"; color="#94A3B8"; fontname="NanumGothic";
+        def  [label="defaults/main.yml\nlog_analyzer_* 기본값 (가장 약함)"];
+        tasks [label="tasks/main.yml\n위에서 아래로 실행", fillcolor="#E0E7FF"];
+        tpl  [label="templates/env.j2\ntemplate: src=env.j2 로 찾음"];
+        hdl  [label="handlers/main.yml\nnotify 이름과 같은 name"];
+    }
+    cfg -> hosts [label=" inventory ="];
+    cfg -> vault [label=" 비밀번호 파일", style=dashed];
+    hosts -> all; hosts -> gv; gv -> vault [label=" {{ vault_* }}"];
+    hosts -> site [label=" hosts: kvm_hosts"];
+    site -> tasks [label=" role 이름 = 폴더 이름"];
+    def -> tasks [label=" 변수"];
+    gv -> tasks [label=" 변수 (defaults 를 이김)"];
+    tasks -> tpl [label=" src"];
+    tasks -> hdl [label=" notify (changed 일 때)"];
+}
