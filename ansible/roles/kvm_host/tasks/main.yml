@@ -1,0 +1,110 @@
+---
+# 2026-12-07 19:40:43 +0900
+# 2026-12-07 21:00:00 +0900
+# KVM 호스트 준비. 12주 Terraform(libvirt provider)이 이 호스트에 VM 3대를 만든다.
+# 순서: 하드웨어 확인 -> 패키지 -> 서비스 -> 권한 -> 스토리지 풀
+# 끝 조건: 두 번째 실행 changed=0, 서버에서 'virsh pool-list --all' 에 풀이 active / autostart yes
+#
+# --check 로 볼 때 알아 둘 점
+#   command/shell 모듈은 check 모드를 지원하지 않아 기본으로 건너뛴다(skipping).
+#   "읽기만 하는" command 는 check_mode: false 를 줘서 check 에서도 실제로 실행되게 한다.
+#   반대로 무언가를 바꾸는 command(define/start/autostart)는 check 에서 skipping 이 정상이다.
+
+# 1. CPU 가상화 지원 확인 (vmx=Intel, svm=AMD)
+# 수정 이유
+#   - check_mode: false : 읽기 전용이라 --check 에서도 돌려야 아래 assert 가 의미가 있다.
+#   - grep -c : 일치한 줄 수만 출력. 원래처럼 grep 하면 코어 수만큼 cpuinfo 줄이 stdout 에 쌓여 로그가 길어진다.
+#   - failed_when: false + assert : grep 은 못 찾으면 rc=1 로 끝나는데, 그걸 그대로 실패로 두면
+#     "non-zero return code" 만 보인다. 실패 판단은 assert 로 옮겨 fail_msg 로 이유를 말하게 한다.
+- name: Check CPU virtualization flags
+  ansible.builtin.command:
+    cmd: grep -cE 'vmx|svm' /proc/cpuinfo
+  register: kvm_cpu_flags
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Assert CPU supports hardware virtualization
+  ansible.builtin.assert:
+    that: kvm_cpu_flags.rc == 0
+    fail_msg: "CPU 에 vmx/svm 플래그가 없습니다. BIOS 에서 VT-x/AMD-V 를 켜야 합니다."
+    success_msg: "가상화 지원 코어 {{ kvm_cpu_flags.stdout }}개"
+
+# 2. 패키지 설치
+- name: Install KVM/libvirt packages
+  ansible.builtin.dnf:
+    name: "{{ kvm_packages }}"
+    state: present
+
+# 3. libvirtd 서비스
+# 수정 이유: docker 역할과 같은 systemd_service 로 통일 (systemd 는 같은 모듈의 옛 이름)
+- name: Enable and start libvirtd service
+  ansible.builtin.systemd_service:
+    name: libvirtd
+    enabled: true
+    state: started
+
+# 4. libvirt 그룹 (sudo 없이 virsh -c qemu:///system 가능 -> 12주 Terraform 이 이 계정으로 접속)
+#   append: true 가 없으면 기존 보조 그룹(docker 등)이 지워진다
+- name: Add kvm_users to libvirt group
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: libvirt
+    append: true
+  loop: "{{ kvm_users }}"
+
+# 5. 풀 디렉터리 (0711: 다른 사용자는 목록은 못 보고 경로 통과만 가능. qemu 프로세스가 이미지에 닿을 수 있게)
+- name: Create storage pool directory
+  ansible.builtin.file:
+    path: "{{ kvm_pool_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0711"
+
+# 6. 스토리지 풀: virsh command 방식 선택
+#   왜 모듈(community.libvirt.virt_pool)이 아닌가: 서버 Python 3.11 에 libvirt 바인딩을 pip 로 빌드해야 한다
+#   (gcc, libvirt-devel 등 빌드 도구가 서버에 남음). 풀 하나 만들자고 그 비용을 쓰지 않는다.
+#   대신 멱등성은 직접 책임진다: "현재 상태 읽기 -> 필요한 단계만 실행" 패턴.
+#
+# 수정 이유 (원래는 define && start && autostart 를 한 태스크로)
+#   - command 모듈은 셸을 거치지 않는다. && 는 셸 문법이라 virsh 에 그냥 인자로 넘어가 실패한다.
+#     (shell 모듈로 바꾸면 돌긴 하지만 아래 문제는 그대로)
+#   - 두 번째 실행에서 pool-define-as 가 "이미 정의됨" 으로 실패 -> changed=0 끝 조건을 못 맞춘다.
+#   - 한 태스크에 세 동작을 묶으면 어디서 실패했는지, 무엇이 바뀌었는지 결과에서 구분이 안 된다.
+#   -> 상태를 먼저 읽고(6-1), 세 단계를 각자 when 으로 필요할 때만 실행(6-2~6-4).
+#      when 으로 걸렀기 때문에 실행됐다면 곧 "바뀐 것" 이므로 changed_when 은 기본값(true)을 그대로 둔다.
+
+# 6-1. 현재 풀 상태 읽기 (읽기 전용 -> changed_when: false, check_mode: false)
+#   풀이 없으면 rc=1 인데 그건 실패가 아니라 "아직 없음" 이라는 정보이므로 failed_when: false
+- name: Read storage pool state
+  ansible.builtin.command:
+    cmd: virsh pool-info {{ kvm_pool_name }}
+  register: kvm_pool_info
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# 6-2. 없을 때만 정의
+- name: Define storage pool
+  ansible.builtin.command:
+    cmd: virsh pool-define-as {{ kvm_pool_name }} dir --target {{ kvm_pool_path }}
+  when: kvm_pool_info.rc != 0
+
+# 6-3. 실행 중이 아닐 때만 시작
+#   방금 정의한 경우(6-1 시점엔 없었음)도 시작해야 하므로 rc != 0 조건을 함께 건다.
+#   pool-info 출력 예: "State:          running"
+- name: Start storage pool
+  ansible.builtin.command:
+    cmd: virsh pool-start {{ kvm_pool_name }}
+  when: kvm_pool_info.rc != 0 or 'running' not in kvm_pool_info.stdout
+
+# 6-4. autostart 가 꺼져 있을 때만 켜기 (서버 재부팅 후 풀 자동 시작)
+#   pool-info 출력 예: "Autostart:      no"
+#   정규식으로 공백 개수와 상관없이 매칭
+- name: Enable storage pool autostart
+  ansible.builtin.command:
+    cmd: virsh pool-autostart {{ kvm_pool_name }}
+  when: kvm_pool_info.rc != 0 or kvm_pool_info.stdout is search('Autostart:\s+no')
+
+# SELinux 는 서버 A 에서 계속 Disabled 이므로 라벨(semanage fcontext) 태스크는 쓰지 않는다.

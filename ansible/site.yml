@@ -11,4 +11,7 @@
   roles:
     - { role: common, tags: common }
     - { role: docker, tags: docker }
-
+    # 2026-12-07 19:40:43 +0900
+    # 2026-12-07 21:00:00 +0900
+    # 3일차 KVM 호스트 (libvirtd, libvirt 그룹, 스토리지 풀)
+    - { role: kvm_host, tags: kvm_host }

@@ -1,0 +1,10 @@
+---
+# 2026-12-07 19:40:43 +0900
+# 2026-12-07 21:00:00 +0900
+# 지금은 이 handler 를 notify 하는 태스크가 없다.
+#   패키지 설치 직후에는 필요 없다: 3번 태스크가 서비스를 started 로 올리면 새 바이너리로 뜬다.
+#   나중에 /etc/libvirt/*.conf 를 template 로 관리하게 되면 그 태스크에서 notify 한다.
+- name: Restart libvirtd
+  ansible.builtin.systemd_service:
+    name: libvirtd
+    state: restarted

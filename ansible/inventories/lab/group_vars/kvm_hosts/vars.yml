@@ -1,3 +1,10 @@
 # 2026-12-05 20:26:21 +0900
 # kvm_hosts 그룹 전용 평문 변수 (2일차부터 채움). 비밀값은 옆의 vault.yml(4일차)에.
 ---
+# 2026-12-07 21:00:00 +0900
+# 변수 우선순위 실습: role defaults < group_vars
+#   roles/kvm_host/defaults 의 kvm_users([ansible])를 여기서 덮어쓴다. 확인:
+#     ansible kvm_hosts -m debug -a "var=kvm_users"   -> group_vars 값이 나와야 한다
+#   수정 이유: 원래 있던 ansible_user 는 ansible.cfg 의 remote_user 와 같은 값이라 중복이고,
+#   role 변수의 우선순위 실습도 아니었다. (확인 후 이 줄은 지우거나 defaults 와 같은 값으로 둔다)
+kvm_users: [ansible]
