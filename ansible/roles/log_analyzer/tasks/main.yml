@@ -1,0 +1,106 @@
+---
+# 2026-12-07 21:09:11 +0900
+# 2026-12-07 21:37:57 +0900
+# 서버 A 에 log-analyzer 를 배포하고 Compose 로 띄운다.
+# 끝 조건: 맥북에서 http://192.168.35.72:8000/docs, :5001(MLflow), Kafka 192.168.35.72:9092 접속
+#          + 두 번째 실행 changed=0
+# 공통 수정 이유: "name :" 띄어쓰기(lint), yes -> true(lint truthy), 하드코딩 경로 -> defaults 변수,
+#   변수 이름은 defaults 와 같은 소문자 + log_analyzer_ 접두사 (Compose_project_path 는 정의되지 않은 변수였다).
+
+# 1. git 설치
+- name: Install git
+  ansible.builtin.package:
+    name: git
+    state: present
+
+# 2. 코드 경로 디렉터리 (git 이 ansible 계정으로 clone 하도록 소유자를 미리 맞춘다)
+- name: Create log_analyzer code directory
+  ansible.builtin.file:
+    path: "{{ log_analyzer_app_dir }}"
+    state: directory
+    owner: ansible
+    group: ansible
+    mode: "0755"
+
+# 3. 코드 배포
+# 수정 이유
+#   - repo 에 vault 토큰을 조합한다 (github_token -> vars.yml -> vault_github_token).
+#   - no_log: true : 실패 메시지와 -v 출력에 repo 주소가 그대로 찍혀 토큰이 노출된다.
+#     대신 실패해도 이유가 "censored" 로 가려지므로, 디버깅할 때만 잠시 false 로 바꿔 본다.
+#   - notify : api/ 는 볼륨 마운트라 이미지 재빌드는 필요 없고 web-api 재시작만 하면 된다.
+#   - force: true : 서버에서 누가 손댄 추적 파일을 원격 상태로 되돌린다. .env 는 .gitignore 대상이라 남는다.
+- name: Deploy log_analyzer code
+  ansible.builtin.git:
+    repo: "https://{{ github_token }}@{{ log_analyzer_git_repo }}"
+    dest: "{{ log_analyzer_app_dir }}"
+    version: "{{ log_analyzer_version }}"
+    force: true
+    update: true
+  become: true
+  become_user: ansible
+  no_log: true
+  notify: Restart log_analyzer web-api
+
+# 4. .env 배포 (값이 모두 평문이라 no_log 없음. --diff 로 내용이 보여도 된다)
+# 수정 이유: owner/group 을 코드와 같은 ansible 로. 0600 이라 다른 계정은 못 읽는다.
+#   notify 는 뺐다. .env 가 바뀌면 다음 5번 compose up 이 바뀐 컨테이너를 알아서 다시 만든다.
+- name: Deploy .env for log_analyzer
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ log_analyzer_compose_project_path }}/.env"
+    owner: ansible
+    group: ansible
+    mode: "0600"
+
+# 5. Compose up
+# 수정 이유
+#   - docker_compose(v1) -> docker_compose_v2. 요구 조건은 Docker CLI + compose 플러그인 2.18+ 뿐 (2일차 docker 역할이 설치).
+#   - services 에서 kafka-init 를 뺐다. 1회용이라 끝나면 Exited 로 남는데, compose up 은 멈춘 컨테이너를
+#     매번 다시 Start 해서 changed 가 된다 -> 끝 조건(changed=0)과 충돌. 토픽은 6번이 만든다.
+#   - wait: true : kafka/mlflow 의 healthcheck 가 healthy 가 될 때까지 기다린다 (6번이 브로커를 쓰므로).
+#   - build 는 기본값 policy (이미지가 없을 때만 빌드). always 면 매번 changed.
+# 2026-12-07 22:07:16 +0900
+# 수정 이유: 처음 배포할 때 --check 를 돌리면 3번 git clone 이 실제로 안 돌아 docker/ 폴더가 없다.
+#   docker_compose_v2 는 check 모드에서도 project_src 를 열어 보므로 '"/opt/log-analyzer/docker" is not a directory' 로 실패했다.
+#   폴더가 있는지 먼저 보고, check 모드 + 폴더 없음(=첫 배포 미리 보기)일 때만 5번을 건너뛴다.
+#   실제 실행이나 두 번째 이후의 --check 에서는 그대로 돈다. (서버에 폴더를 손으로 만들 필요는 없다)
+- name: Check log_analyzer compose directory
+  ansible.builtin.stat:
+    path: "{{ log_analyzer_compose_project_path }}"
+  register: log_analyzer_compose_dir
+
+- name: Start log_analyzer Compose services
+  community.docker.docker_compose_v2:
+    project_src: "{{ log_analyzer_compose_project_path }}"
+    services: "{{ log_analyzer_services }}"
+    state: present
+    wait: true
+  when: not (ansible_check_mode and not log_analyzer_compose_dir.stat.exists)
+
+# 6. Kafka 토픽 (kafka-init 대신)
+# --if-not-exists 라 이미 있으면 아무 출력 없이 끝난다. 새로 만들 때만 "Created topic" 이 찍히므로 그걸로 changed 를 판단.
+# 브로커 컨테이너 안에서 내부 리스너 kafka:19092 로 붙는다 (PLAINTEXT_HOST 는 이제 서버 IP 를 알려 주므로).
+- name: Ensure Kafka topic access-logs
+  ansible.builtin.command:
+    cmd: >-
+      docker exec ai_log_analyzer_kafka /opt/kafka/bin/kafka-topics.sh
+      --bootstrap-server kafka:19092 --create --if-not-exists
+      --topic access-logs --partitions 1 --replication-factor 1
+  register: log_analyzer_topic
+  changed_when: "'Created topic' in log_analyzer_topic.stdout"
+
+# 7. API 응답 확인
+# 수정 이유
+#   - 서버 자신에서 부르므로 127.0.0.1 이면 충분하다 (밖에서의 접속은 맥북에서 끝 조건으로 확인).
+#   - --check 에서는 1~6이 실제로 안 돌아 API 가 없을 수 있으니 건너뛴다.
+#   - 상태 코드는 status_code 가 이미 검사한다. until 은 기동 중 실패(연결 거부)를 재시도하는 용도.
+- name: Wait for log_analyzer API to be ready
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8000/docs
+    status_code: 200
+    timeout: 5
+  register: log_analyzer_api
+  until: log_analyzer_api is succeeded
+  retries: 10
+  delay: 5
+  when: not ansible_check_mode

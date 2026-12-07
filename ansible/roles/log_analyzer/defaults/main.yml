@@ -1,0 +1,22 @@
+---
+# 2026-12-07 21:09:11 +0900
+# 2026-12-07 21:37:57 +0900
+# log_analyzer 역할 기본값. 비밀이 아닌 값만 둔다 (비밀은 group_vars/kvm_hosts/vault.yml).
+# 수정 이유
+#   - defaults 는 "변수이름: 값" 의 딕셔너리여야 한다. "- name:" 리스트는 태스크 모양이라 변수로 안 읽힌다.
+#   - no_log, notify 는 변수가 아니라 태스크 키워드라 여기서 뺐다 (tasks 에 붙였다).
+#   - 이름 앞에 역할 이름(log_analyzer_)을 붙였다. 다른 역할 변수와 충돌하지 않고, 5일차 ansible-lint 의
+#     var-naming[no-role-prefix] 규칙도 이 접두사를 요구한다. 소문자만 쓴다 (대소문자를 구분하므로).
+#   - repo 주소에서 토큰을 뺐다. 토큰이 들어간 주소는 비밀이라 tasks 에서 no_log 와 함께 조합한다.
+#   - ollama_host 는 IP 가 아니라 URL 이어야 한다. 서버 A 에는 Ollama 가 없어 /summary 는 실패해도 된다 (범위 밖).
+#   - MLflow 호스트 포트는 Mac 과 같은 5001. 컴포즈가 이제 이 값을 .env 에서 받는다.
+log_analyzer_app_dir: /opt/log-analyzer
+log_analyzer_git_repo: github.com/temponic4450/log-analyzer.git
+log_analyzer_version: main
+log_analyzer_compose_project_path: "{{ log_analyzer_app_dir }}/docker"
+# 인벤토리의 ansible_host(192.168.35.72)를 그대로 쓴다. Mac 클라이언트가 Kafka 에 다시 붙을 주소.
+log_analyzer_kafka_broker_address: "{{ ansible_host }}"
+log_analyzer_ollama_host: http://host.docker.internal:11434
+log_analyzer_mlflow_host_port: 5001
+# kafka-init(1회용 컨테이너)은 뺀다. 이유는 tasks 5번 주석.
+log_analyzer_services: [web-api, kafka, mlflow]

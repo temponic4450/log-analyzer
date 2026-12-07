@@ -8,3 +8,22 @@
 #   수정 이유: 원래 있던 ansible_user 는 ansible.cfg 의 remote_user 와 같은 값이라 중복이고,
 #   role 변수의 우선순위 실습도 아니었다. (확인 후 이 줄은 지우거나 defaults 와 같은 값으로 둔다)
 kvm_users: [ansible]
+
+# 2026-12-07 21:09:11 +0900
+# 2026-12-07 21:37:57 +0900
+# 4일차 Vault: 비밀값은 옆의 vault.yml (ansible-vault 로 암호화, 커밋해도 됨)
+#   볼트 비밀번호 파일: ~/.ansible/vault_pass_lab (저장소 밖, chmod 600). ansible.cfg 의 vault_password_file 이 가리킨다.
+#   vault.yml 안에는 vault_ 접두사 변수만 둔다: vault_github_token
+#   여기서 평문 이름으로 연결한다. grep 으로 쓰임새를 찾을 때 암호화 파일을 열지 않아도 된다 (공식 Best Practices).
+#   확인: ansible-vault view inventories/lab/group_vars/kvm_hosts/vault.yml
+# 수정 이유
+#   - 토큰·비밀번호를 평문으로 두면 커밋 한 번에 GitHub 에 그대로 올라간다. vault.yml 에만 둔다.
+#   - 원격 계정 비밀번호는 필요 없다 (SSH 키 + NOPASSWD sudo). ansible_user 는 ansible.cfg remote_user 와 중복.
+#   - vault_password_file 과 ansible.cfg 경로는 변수가 아니라 설정이라 ansible.cfg 로 옮겼다.
+github_token: "{{ vault_github_token }}"
+
+# 2026-12-07 22:09:42 +0900
+# 수정 이유: 서버는 GitHub 에서 코드를 clone 하는데, compose 의 ${KAFKA_ADVERTISED_HOST} 등 4일차 변경이 아직 main 에 없다.
+#   PR #18 이 main 에 병합되기 전까지 서버는 이 브랜치를 받는다 (roles/log_analyzer/defaults 의 main 을 덮어쓴다).
+#   병합 후 이 줄을 지우면 defaults 의 main 으로 돌아간다.
+log_analyzer_version: claude/project-thread-gwvofz
